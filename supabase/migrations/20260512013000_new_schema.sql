@@ -323,41 +323,6 @@ INSERT INTO public.perfil_acesso (id, descricao) VALUES
   ('55555555-5555-5555-5555-555555555555'::uuid, 'Visualizador')
 ON CONFLICT (id) DO NOTHING;
 
--- Seed data for Admin user
-DO $seed$
-DECLARE
-  v_user_id uuid;
-  v_role_id uuid;
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE email = 'admin@gestao.com') THEN
-    v_user_id := gen_random_uuid();
-    SELECT id INTO v_role_id FROM public.perfil_acesso WHERE descricao = 'Gestor' LIMIT 1;
-    
-    INSERT INTO auth.users (
-      id, instance_id, email, encrypted_password, email_confirmed_at,
-      created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
-      is_super_admin, role, aud,
-      confirmation_token, recovery_token, email_change_token_new,
-      email_change, email_change_token_current,
-      phone, phone_change, phone_change_token, reauthentication_token
-    ) VALUES (
-      v_user_id,
-      '00000000-0000-0000-0000-000000000000',
-      'admin@gestao.com',
-      crypt('Admin123!', gen_salt('bf')),
-      NOW(), NOW(), NOW(),
-      '{"provider": "email", "providers": ["email"]}',
-      '{"name": "Administrador"}',
-      false, 'authenticated', 'authenticated',
-      '', '', '', '', '', NULL, '', '', ''
-    );
-    
-    INSERT INTO public.usuarios (id, email, nome, perfil_acesso_id, status)
-    VALUES (v_user_id, 'admin@gestao.com', 'Administrador', v_role_id, 'ativo')
-    ON CONFLICT (id) DO NOTHING;
-  END IF;
-END $seed$;
-
 -- Add RLS Policies
 -- First, disable RLS temporarily on tables, then enable
 ALTER TABLE public.departamento ENABLE ROW LEVEL SECURITY;

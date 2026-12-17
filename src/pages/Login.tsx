@@ -169,6 +169,7 @@ export default function Login() {
                     id="name"
                     type="text"
                     placeholder="Seu nome completo"
+                    autoComplete="name"
                     className="pl-9"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -184,7 +185,8 @@ export default function Login() {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="usuario@estoque.pro"
+                  placeholder="seu@email.com"
+                  autoComplete="email"
                   className="pl-9"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -218,6 +220,7 @@ export default function Login() {
                     id="password"
                     type="password"
                     placeholder="••••••••"
+                    autoComplete={view === 'register' ? 'new-password' : 'current-password'}
                     className="pl-9"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}

@@ -1,6 +1,5 @@
 DO $$
 DECLARE
-  new_user_id uuid;
   gerente_perfil_id uuid;
 BEGIN
   -- Insert the profiles if they don't exist
@@ -15,34 +14,7 @@ BEGIN
   END IF;
   
   -- Create seed user
-  IF NOT EXISTS (SELECT 1 FROM auth.users WHERE email = 'matotonprado@gmail.com') THEN
-    new_user_id := gen_random_uuid();
-    INSERT INTO auth.users (
-      id, instance_id, email, encrypted_password, email_confirmed_at,
-      created_at, updated_at, raw_app_meta_data, raw_user_meta_data,
-      is_super_admin, role, aud,
-      confirmation_token, recovery_token, email_change_token_new,
-      email_change, email_change_token_current,
-      phone, phone_change, phone_change_token, reauthentication_token
-    ) VALUES (
-      new_user_id,
-      '00000000-0000-0000-0000-000000000000',
-      'matotonprado@gmail.com',
-      crypt('Skip@Pass', gen_salt('bf')),
-      NOW(), NOW(), NOW(),
-      '{"provider": "email", "providers": ["email"]}',
-      '{"name": "Admin"}',
-      false, 'authenticated', 'authenticated',
-      '', '', '', '', '',
-      NULL, '', '', ''
-    );
-
-    SELECT id INTO gerente_perfil_id FROM public.perfil_acesso WHERE descricao ILIKE 'Gerente' LIMIT 1;
-
-    INSERT INTO public.usuarios (id, email, nome, perfil_acesso_id, ativo)
-    VALUES (new_user_id, 'matotonprado@gmail.com', 'Admin', gerente_perfil_id, true)
-    ON CONFLICT (id) DO UPDATE SET perfil_acesso_id = EXCLUDED.perfil_acesso_id;
-  END IF;
+  SELECT id INTO gerente_perfil_id FROM public.perfil_acesso WHERE descricao ILIKE 'Gerente' LIMIT 1;
 END $$;
 
 CREATE OR REPLACE FUNCTION public.handle_new_user()
