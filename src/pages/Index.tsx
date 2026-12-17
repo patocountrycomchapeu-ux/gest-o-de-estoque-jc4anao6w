@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Package, DollarSign, Wrench, AlertTriangle, TrendingUp } from 'lucide-react'
 import { ConditionChart } from './Dashboard/ConditionChart'
 import { DepartmentChart } from './Dashboard/DepartmentChart'
+import { StatusChart } from './Dashboard/StatusChart'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Link } from 'react-router-dom'
@@ -11,12 +12,17 @@ import { Link } from 'react-router-dom'
 export default function Index() {
   const { kpis, inventory, activities, currentUser, nodes, teams } = useAppStore()
 
+  // Itens inativos (soft delete) ficam fora de todos os gráficos.
+  const activeInventory = useMemo(
+    () => inventory.filter((item) => item.active !== false),
+    [inventory],
+  )
+
   const deptData = useMemo(() => {
     const deptNodes = nodes.filter((n) => n.level === 'departamento')
     return deptNodes
       .map((d) => {
-        const count = inventory
-          .filter((item) => item.active !== false)
+        const count = activeInventory
           .filter((item) => {
             let cid: string | null = item.treeNodeId
             while (cid) {
@@ -33,7 +39,7 @@ export default function Index() {
       .filter((d) => d.value > 0)
       .sort((a, b) => b.value - a.value)
       .slice(0, 8)
-  }, [nodes, inventory])
+  }, [nodes, activeInventory])
 
   const recentActivities = activities.slice(0, 8)
 
@@ -104,18 +110,27 @@ export default function Index() {
             <CardTitle className="text-base">Distribuição por Condição</CardTitle>
           </CardHeader>
           <CardContent>
-            <ConditionChart inventory={inventory} />
+            <ConditionChart inventory={activeInventory} />
           </CardContent>
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-base">Itens por Departamento</CardTitle>
+            <CardTitle className="text-base">Distribuição por Status de Movimentação</CardTitle>
           </CardHeader>
           <CardContent>
-            <DepartmentChart data={deptData} />
+            <StatusChart inventory={activeInventory} />
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Itens por Departamento</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <DepartmentChart data={deptData} />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="pb-2">
