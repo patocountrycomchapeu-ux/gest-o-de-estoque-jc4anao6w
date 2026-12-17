@@ -306,14 +306,12 @@ export function AppProvider({
   }, [authUser, signOut])
 
   const kpis = useMemo(() => {
+    const activeInv = state.inventory.filter((it) => it.active !== false)
     return {
-      totalAssets: state.inventory.reduce((acc, it) => acc + (it.quantity || 1), 0),
-      totalValue: state.inventory.reduce(
-        (acc, it) => acc + (it.price || 0) * (it.quantity || 1),
-        0,
-      ),
-      totalRepairCost: state.inventory.reduce((acc, it) => acc + (it.repairCost || 0), 0),
-      damagedItems: state.inventory.filter(
+      totalAssets: activeInv.reduce((acc, it) => acc + (it.quantity || 1), 0),
+      totalValue: activeInv.reduce((acc, it) => acc + (it.price || 0) * (it.quantity || 1), 0),
+      totalRepairCost: activeInv.reduce((acc, it) => acc + (it.repairCost || 0), 0),
+      damagedItems: activeInv.filter(
         (it) => it.condition === 'damaged' || it.condition === 'repair',
       ).length,
     }
@@ -565,6 +563,30 @@ export function AppProvider({
       return { ...p, inventory: nInv, history: nHist }
     })
     toast({ title: 'Ajuste realizado' })
+  }
+
+  const softDeleteItem = (id: string, reason: string) => {
+    setState((p) => {
+      const it = p.inventory.find((i) => i.id === id)
+      if (!it) return p
+      sync(it.hasAssetNumber ? 'estoque' : 'saldo_estoque', { id, ativo: false })
+      return {
+        ...p,
+        inventory: p.inventory.map((i) =>
+          i.id === id ? { ...i, active: false, conditionCategory: `Inativado: ${reason}` } : i,
+        ),
+        history: [
+          logHist(
+            id,
+            it.hasAssetNumber,
+            'status_change',
+            `Item inativado (soft delete). ${reason}`,
+          ) as any,
+          ...p.history,
+        ],
+      }
+    })
+    toast({ title: 'Item inativado' })
   }
 
   const initiateTransfer = (id: string, toTeamId: string, qty?: number) => {
@@ -1031,6 +1053,7 @@ export function AppProvider({
       addInventoryItem,
       updateInventoryItem,
       adjustGroupedItem,
+      softDeleteItem,
       initiateTransfer,
       sendTransfer,
       resolveTransfer,

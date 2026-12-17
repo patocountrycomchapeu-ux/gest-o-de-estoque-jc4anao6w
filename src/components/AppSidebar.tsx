@@ -45,8 +45,8 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={location.pathname === '/'}>
-                <Link to="/">
+              <SidebarMenuButton asChild isActive={location.pathname === '/dashboard'}>
+                <Link to="/dashboard">
                   <Activity /> Dashboard
                 </Link>
               </SidebarMenuButton>

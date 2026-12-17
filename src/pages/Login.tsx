@@ -66,7 +66,7 @@ export default function Login() {
         )
       } else {
         localStorage.setItem('estoque_pro_remember', rememberMe.toString())
-        navigate('/')
+        navigate('/dashboard')
       }
     } else if (view === 'register') {
       if (!password) {

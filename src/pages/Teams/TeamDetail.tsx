@@ -13,6 +13,7 @@ import {
   MoreVertical,
   Send,
   PackageOpen,
+  Trash2,
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -48,8 +49,16 @@ const statusMap = {
 
 export default function TeamDetail() {
   const { id } = useParams()
-  const { teams, inventory, getNodePath, transfers, currentUser, nodes, sendTransfer } =
-    useAppStore()
+  const {
+    teams,
+    inventory,
+    getNodePath,
+    transfers,
+    currentUser,
+    nodes,
+    sendTransfer,
+    softDeleteItem,
+  } = useAppStore()
   const [allocateOpen, setAllocateOpen] = useState(false)
   const [updateItem, setUpdateItem] = useState<InventoryItem | null>(null)
   const [transferItem, setTransferItem] = useState<InventoryItem | null>(null)
@@ -61,7 +70,7 @@ export default function TeamDetail() {
   const team = teams.find((t) => t.id === id)
   if (!team) return <div className="p-8 text-center">Equipe não encontrada.</div>
 
-  const teamInventory = inventory.filter((i) => i.teamId === id)
+  const teamInventory = inventory.filter((i) => i.teamId === id && i.active !== false)
   const pendingIncoming = transfers.filter((t) => t.toTeamId === id && t.status === 'in_transit')
   const pendingOutgoing = transfers.filter((t) => t.fromTeamId === id && t.status === 'pending')
   const inTransitOutgoing = transfers.filter(
@@ -270,6 +279,16 @@ export default function TeamDetail() {
                               <DropdownMenuSeparator />
                               <DropdownMenuItem onClick={() => setTransferItem(item)}>
                                 <ArrowRightLeft className="h-4 w-4 mr-2" /> Transferir
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => {
+                                  if (confirm('Inativar este item? (Soft Delete)'))
+                                    softDeleteItem(item.id, 'Inativado pelo gestor')
+                                }}
+                                className="text-destructive focus:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" /> Inativar Item
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>

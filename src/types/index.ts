@@ -66,6 +66,7 @@ export interface InventoryItem {
   repairSent?: boolean
   expectedReturnDate?: string
   responsibleId?: string
+  active?: boolean
 }
 
 export interface Team {

@@ -16,6 +16,7 @@ export default function Index() {
     return deptNodes
       .map((d) => {
         const count = inventory
+          .filter((item) => item.active !== false)
           .filter((item) => {
             let cid: string | null = item.treeNodeId
             while (cid) {
@@ -157,7 +158,7 @@ export default function Index() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {teams.slice(0, 3).map((team) => {
-          const teamItems = inventory.filter((i) => i.teamId === team.id)
+          const teamItems = inventory.filter((i) => i.teamId === team.id && i.active !== false)
           const teamValue = teamItems.reduce(
             (acc, i) => acc + (i.price || 0) * (i.quantity || 1),
             0,

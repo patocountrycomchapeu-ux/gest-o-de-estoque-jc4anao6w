@@ -23,11 +23,12 @@ import {
 } from '@/components/ui/table'
 import { ToolStatus } from '@/types'
 import { uploadPhoto } from '@/lib/storage'
+import { canManageTeam } from '@/lib/permissions'
 
 export default function AuditoriaPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { teams, inventory, getNodePath, submitChecklist } = useAppStore()
+  const { teams, inventory, getNodePath, submitChecklist, currentUser } = useAppStore()
 
   const team = teams.find((t) => t.id === id)
   const teamInventory = useMemo(() => inventory.filter((i) => i.teamId === id), [inventory, id])
@@ -278,11 +279,18 @@ export default function AuditoriaPage() {
         </CardContent>
       </Card>
 
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-2">
+        {!canManageTeam(currentUser, id) && (
+          <p className="text-sm text-destructive">
+            Você não tem permissão para finalizar esta auditoria.
+          </p>
+        )}
         <Button
           size="lg"
           onClick={handleSubmit}
-          disabled={!leaderName.trim() || !signature || submitting}
+          disabled={
+            !leaderName.trim() || !signature || submitting || !canManageTeam(currentUser, id)
+          }
           className="w-full sm:w-auto"
         >
           <CheckCircle2 className="h-5 w-5 mr-2" />{' '}

@@ -106,7 +106,8 @@ const AppRoutes = () => (
     <Route path="/update-password" element={<UpdatePassword />} />
     <Route element={<ProtectedRoute />}>
       <Route element={<Layout />}>
-        <Route path="/" element={<Index />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<Index />} />
         <Route element={<RoleRoute accessCheck={canViewTree} />}>
           <Route path="/arvore-mercadologica" element={<TreePage />} />
           <Route path="/itens" element={<ItemsPage />} />

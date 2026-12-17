@@ -21,8 +21,8 @@ export function DataWarningBanner() {
       <div className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
         <span>
-          <strong>Modo de demonstração:</strong> Os dados são temporários até a conexão com o banco
-          de dados (Supabase ou Skip Cloud).
+          <strong>Sessão Temporária:</strong> Os dados não são persistidos e serão perdidos ao
+          atualizar a página.
         </span>
       </div>
       <button
