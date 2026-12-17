@@ -12,7 +12,7 @@ const chartConfig = {
   value: { label: 'Quantidade', color: 'hsl(var(--primary))' },
 } satisfies ChartConfig
 
-const STATUS_LABELS: Record<ToolStatus, string> = {
+export const STATUS_LABELS: Record<ToolStatus, string> = {
   present: 'Presente',
   borrowed: 'Emprestado',
   missing: 'Extraviado',

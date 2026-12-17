@@ -8,6 +8,7 @@ import { StatusChart } from './Dashboard/StatusChart'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Link } from 'react-router-dom'
+import { ExportInventoryButton } from '@/components/ExportInventoryButton'
 
 export default function Index() {
   const { kpis, inventory, activities, currentUser, nodes, teams } = useAppStore()
@@ -79,11 +80,14 @@ export default function Index() {
 
   return (
     <div className="space-y-6 animate-fade-in pb-8">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Dashboard</h2>
-        <p className="text-muted-foreground">
-          Bem-vindo, {currentUser?.name}. Visão geral do inventário e operações.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Dashboard</h2>
+          <p className="text-muted-foreground">
+            Bem-vindo, {currentUser?.name}. Visão geral do inventário e operações.
+          </p>
+        </div>
+        <ExportInventoryButton />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
