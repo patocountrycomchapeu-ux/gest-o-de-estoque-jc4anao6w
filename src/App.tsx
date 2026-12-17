@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import Layout from './components/Layout'
 import NotFound from './pages/NotFound'
 import Login from './pages/Login'
+import ForgotPassword from './pages/ForgotPassword'
 import Index from './pages/Index'
 import TreePage from './pages/Tree/Index'
 import TeamsPage from './pages/Teams/Index'
@@ -103,6 +104,7 @@ function RoleRoute({ accessCheck }: { accessCheck: (user: any) => boolean }) {
 const AppRoutes = () => (
   <Routes>
     <Route path="/login" element={<Login />} />
+    <Route path="/recuperar-senha" element={<ForgotPassword />} />
     <Route path="/update-password" element={<UpdatePassword />} />
     <Route element={<ProtectedRoute />}>
       <Route element={<Layout />}>
@@ -140,7 +142,9 @@ const AppWithAuth = () => {
 
   if (loading) {
     const isAuthRoute =
-      window.location.pathname === '/login' || window.location.pathname === '/update-password'
+      window.location.pathname === '/login' ||
+      window.location.pathname === '/recuperar-senha' ||
+      window.location.pathname === '/update-password'
     return isAuthRoute ? <AuthSkeleton /> : <AppSkeleton />
   }
 

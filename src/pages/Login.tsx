@@ -14,13 +14,13 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Package, ShieldAlert, Mail, Lock, User, CheckCircle2, ArrowLeft } from 'lucide-react'
+import { Package, ShieldAlert, Mail, Lock, User, CheckCircle2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 
-type ViewMode = 'login' | 'register' | 'forgot-password'
+type ViewMode = 'login' | 'register'
 
 export default function Login() {
-  const { signIn, signUp, resetPassword, resendConfirmationEmail, user } = useAuth()
+  const { signIn, signUp, resendConfirmationEmail, user } = useAuth()
   const navigate = useNavigate()
   const { toast } = useToast()
   const [view, setView] = useState<ViewMode>('login')
@@ -89,18 +89,6 @@ export default function Login() {
         setView('login')
         setPassword('')
       }
-    } else if (view === 'forgot-password') {
-      const { error: err } = await resetPassword(email)
-      if (err) {
-        setError(err.message)
-      } else {
-        setSuccessMsg('Link de recuperação enviado para o seu e-mail.')
-        toast({
-          title: 'Recuperação de Senha',
-          description: 'Link de recuperação enviado para o seu e-mail.',
-        })
-        setView('login')
-      }
     }
     setLoading(false)
   }
@@ -129,7 +117,6 @@ export default function Login() {
           <CardDescription>
             {view === 'login' && 'Acesse sua conta para continuar.'}
             {view === 'register' && 'Crie sua conta de acesso.'}
-            {view === 'forgot-password' && 'Recupere o acesso à sua conta.'}
           </CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit}>
@@ -195,40 +182,38 @@ export default function Login() {
               </div>
             </div>
 
-            {view !== 'forgot-password' && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="password">Senha</Label>
-                  {view === 'login' && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      className="px-0 py-0 h-auto text-xs font-normal text-muted-foreground hover:text-primary"
-                      onClick={() => {
-                        setView('forgot-password')
-                        setError('')
-                        setSuccessMsg('')
-                      }}
-                    >
-                      Esqueci minha senha
-                    </Button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="••••••••"
-                    autoComplete={view === 'register' ? 'new-password' : 'current-password'}
-                    className="pl-9"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Senha</Label>
+                {view === 'login' && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="px-0 py-0 h-auto text-xs font-normal text-muted-foreground hover:text-primary"
+                    onClick={() => {
+                      setError('')
+                      setSuccessMsg('')
+                      navigate('/recuperar-senha')
+                    }}
+                  >
+                    Esqueci minha senha
+                  </Button>
+                )}
               </div>
-            )}
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  autoComplete={view === 'register' ? 'new-password' : 'current-password'}
+                  className="pl-9"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
 
             {view === 'login' && (
               <div className="flex items-center space-x-2 pt-1">
@@ -252,40 +237,23 @@ export default function Login() {
                 <Skeleton className="h-5 w-24 bg-primary-foreground/20" />
               ) : view === 'login' ? (
                 'Entrar'
-              ) : view === 'register' ? (
-                'Criar Conta'
               ) : (
-                'Enviar Link'
+                'Criar Conta'
               )}
             </Button>
 
-            {view === 'forgot-password' ? (
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full text-sm"
-                onClick={() => {
-                  setView('login')
-                  setError('')
-                  setSuccessMsg('')
-                }}
-              >
-                <ArrowLeft className="w-4 h-4 mr-2" /> Voltar para o Login
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                className="w-full text-sm"
-                onClick={() => {
-                  setView(view === 'login' ? 'register' : 'login')
-                  setError('')
-                  setSuccessMsg('')
-                }}
-              >
-                {view === 'login' ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Entrar'}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full text-sm"
+              onClick={() => {
+                setView(view === 'login' ? 'register' : 'login')
+                setError('')
+                setSuccessMsg('')
+              }}
+            >
+              {view === 'login' ? 'Não tem conta? Cadastre-se' : 'Já tem conta? Entrar'}
+            </Button>
           </CardFooter>
         </form>
       </Card>
