@@ -26,6 +26,34 @@ export const snakeToCamel = (obj: any): any => {
   return obj
 }
 
+/**
+ * Erro da API com mensagem já pronta para o usuário.
+ * A mensagem crua do backend (stack, URLs internas, detalhes do banco) nunca chega à interface.
+ */
+export class ApiError extends Error {
+  status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+const FRIENDLY_MESSAGES: Record<number, string> = {
+  400: 'Dados inválidos. Revise as informações e tente novamente.',
+  401: 'E-mail ou senha inválidos, ou sua sessão expirou.',
+  403: 'Você não tem permissão para realizar esta ação.',
+  404: 'Registro não encontrado.',
+  409: 'Este registro já existe ou está em conflito com outro.',
+  422: 'Dados inválidos. Revise as informações e tente novamente.',
+}
+
+const friendlyMessage = (status: number) => {
+  if (FRIENDLY_MESSAGES[status]) return FRIENDLY_MESSAGES[status]
+  if (status >= 500) return 'Erro no servidor. Tente novamente em instantes.'
+  return 'Não foi possível concluir a operação. Tente novamente.'
+}
+
 export const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
   const token = localStorage.getItem('jwt_token')
 
@@ -52,17 +80,28 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
     }
   }
 
-  const response = await fetch(`${API_URL}${endpoint}`, reqOptions)
+  let response: Response
+  try {
+    response = await fetch(`${API_URL}${endpoint}`, reqOptions)
+  } catch {
+    throw new ApiError('Não foi possível conectar ao servidor. Tente novamente.', 0)
+  }
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}))
     if (response.status === 401) {
       localStorage.removeItem('jwt_token')
       if (window.location.pathname !== '/login') {
-        window.location.href = '/login'
+        // Sessão expirada: volta ao login com aviso visível.
+        window.location.href = '/login?sessao=expirada'
       }
     }
-    throw new Error(errorData.message || `${response.status} ${response.statusText}`)
+    const backendMessage = typeof errorData?.message === 'string' ? errorData.message : ''
+    // Só repassa o aviso de e-mail não confirmado (a tela de login o trata); o resto vira texto genérico.
+    if (/not confirmed|não confirmado/i.test(backendMessage)) {
+      throw new ApiError('Email not confirmed', response.status)
+    }
+    throw new ApiError(friendlyMessage(response.status), response.status)
   }
 
   if (response.status === 204) return null

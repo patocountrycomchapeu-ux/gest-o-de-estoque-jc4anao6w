@@ -42,7 +42,7 @@ export class AuthService {
           error: null,
         }
       }
-      throw new Error('Invalid credentials')
+      throw new Error('E-mail ou senha inválidos.')
     } catch (error: any) {
       return { data: null, error: { message: error.message } }
     }

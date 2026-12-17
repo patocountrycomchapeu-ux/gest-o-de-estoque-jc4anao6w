@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, Navigate } from 'react-router-dom'
+import { useNavigate, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '@/hooks/use-auth'
 import { useToast } from '@/hooks/use-toast'
 import {
@@ -22,13 +22,16 @@ type ViewMode = 'login' | 'register'
 export default function Login() {
   const { signIn, signUp, resendConfirmationEmail, user } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { toast } = useToast()
   const [view, setView] = useState<ViewMode>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
   const [rememberMe, setRememberMe] = useState(true)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() =>
+    searchParams.get('sessao') === 'expirada' ? 'Sua sessão expirou. Entre novamente.' : '',
+  )
   const [successMsg, setSuccessMsg] = useState('')
   const [loading, setLoading] = useState(false)
 

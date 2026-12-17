@@ -52,7 +52,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             acao: 'Login',
             user_agent: navigator.userAgent,
           }),
-        }).catch(console.error)
+        }).catch(() => {
+          /* registro de acesso é best-effort: falha não afeta o login e não é logada */
+        })
       })
     }
     return { error }

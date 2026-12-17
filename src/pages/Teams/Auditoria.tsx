@@ -280,22 +280,21 @@ export default function AuditoriaPage() {
       </Card>
 
       <div className="flex flex-col items-end gap-2">
-        {!canManageTeam(currentUser, id) && (
+        {canManageTeam(currentUser, id) ? (
+          <Button
+            size="lg"
+            onClick={handleSubmit}
+            disabled={!leaderName.trim() || !signature || submitting}
+            className="w-full sm:w-auto"
+          >
+            <CheckCircle2 className="h-5 w-5 mr-2" />{' '}
+            {submitting ? 'Salvando...' : 'Finalizar Auditoria'}
+          </Button>
+        ) : (
           <p className="text-sm text-destructive">
             Você não tem permissão para finalizar esta auditoria.
           </p>
         )}
-        <Button
-          size="lg"
-          onClick={handleSubmit}
-          disabled={
-            !leaderName.trim() || !signature || submitting || !canManageTeam(currentUser, id)
-          }
-          className="w-full sm:w-auto"
-        >
-          <CheckCircle2 className="h-5 w-5 mr-2" />{' '}
-          {submitting ? 'Salvando...' : 'Finalizar Auditoria'}
-        </Button>
       </div>
     </div>
   )
