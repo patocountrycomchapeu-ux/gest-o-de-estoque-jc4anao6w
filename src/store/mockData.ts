@@ -1,4 +1,4 @@
-import { AppState, User, RepairSupplier, AuditLog } from '@/types'
+import { AppState, User, RepairSupplier, AuditLog, CompletedAudit } from '@/types'
 
 const initialUsers: User[] = [
   {
@@ -227,6 +227,43 @@ const initialAuditLogs: AuditLog[] = [
   },
 ]
 
+/**
+ * Seed de auditoria obrigatória já concluída (Equipe Tacha 1): permite ao
+ * Gestor visualizar o fluxo completo (checklist, fotos e assinatura) sem
+ * precisar primeiro logar como Carlos. Assinatura fake em SVG data URL —
+ * nenhum dado real do usuário.
+ */
+const seededSignature =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="150"><rect width="400" height="150" fill="white"/><path d="M40 110 C 80 30, 110 130, 150 70 S 220 100, 260 60 S 330 110, 365 80" stroke="#111827" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>`,
+  )
+
+const seededCompletedAudits: CompletedAudit[] = [
+  {
+    id: 'ca-seed-1',
+    teamId: 't1',
+    teamName: 'Equipe Tacha 1',
+    leaderName: 'Carlos (Líder Tacha 1)',
+    leaderRole: 'Encarregado',
+    date: new Date(Date.now() - 7200000).toISOString(),
+    periodDays: 15,
+    totalChecked: 3,
+    discrepancies: 1,
+    items: [
+      { inventoryId: 'inv1', status: 'present' },
+      {
+        inventoryId: 'inv2',
+        status: 'damaged',
+        notes: 'Ponta gasta pelo uso em superfícies duras — cabeça danificada.',
+        photoUrl: 'https://img.usecurling.com/p/400/400?q=screwdriver&seed=9',
+      },
+      { inventoryId: 'inv5', status: 'present' },
+    ],
+    signature: seededSignature,
+  },
+]
+
 export const initialData: AppState = {
   users: initialUsers,
   currentUser: null,
@@ -284,4 +321,5 @@ export const initialData: AppState = {
   checklists: [],
   suppliers: initialSuppliers,
   auditLogs: initialAuditLogs,
+  completedAudits: seededCompletedAudits,
 }

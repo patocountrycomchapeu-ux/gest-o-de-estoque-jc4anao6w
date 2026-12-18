@@ -30,8 +30,10 @@ import {
   canViewSuppliers,
   canManageUsers,
   canViewAudit,
+  canViewCompletedAudits,
 } from '@/lib/permissions'
 import AuditPage from './pages/Audit/Index'
+import CompletedAuditsPage from './pages/Audit/CompletedAudits'
 
 function AuthSkeleton() {
   return (
@@ -130,6 +132,9 @@ const AppRoutes = () => (
         </Route>
         <Route element={<RoleRoute accessCheck={canViewAudit} />}>
           <Route path="/auditoria" element={<AuditPage />} />
+        </Route>
+        <Route element={<RoleRoute accessCheck={canViewCompletedAudits} />}>
+          <Route path="/auditorias-concluidas" element={<CompletedAuditsPage />} />
         </Route>
         <Route path="/relatorios" element={<ReportsPage />} />
         <Route path="/perfil" element={<UserProfile />} />

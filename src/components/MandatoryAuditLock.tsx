@@ -86,7 +86,7 @@ export function MandatoryAuditLock() {
       return
     }
     setSubmitting(true)
-    await completeMandatoryAudit(pendingTeamId, items)
+    await completeMandatoryAudit(pendingTeamId, items, signature)
     setSubmitting(false)
   }
 

@@ -20,6 +20,7 @@ import {
   Package,
   User,
   ShieldCheck,
+  ClipboardCheck,
 } from 'lucide-react'
 import {
   canViewTree,
@@ -29,6 +30,7 @@ import {
   canViewReports,
   canManageUsers,
   canViewAudit,
+  canViewCompletedAudits,
 } from '@/lib/permissions'
 
 export function AppSidebar() {
@@ -111,6 +113,19 @@ export function AppSidebar() {
                 <SidebarMenuButton asChild isActive={location.pathname.startsWith('/auditoria')}>
                   <Link to="/auditoria">
                     <ShieldCheck /> Histórico de Auditoria
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
+
+            {canViewCompletedAudits(currentUser) && (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  isActive={location.pathname.startsWith('/auditorias-concluidas')}
+                >
+                  <Link to="/auditorias-concluidas">
+                    <ClipboardCheck /> Auditorias Concluídas
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

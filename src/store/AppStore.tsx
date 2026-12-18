@@ -9,6 +9,8 @@ import {
   AddInventoryPayload,
   InventoryItem,
   AuditLog,
+  CompletedAudit,
+  CompletedAuditItem,
 } from '@/types'
 import { apiFetch } from '@/lib/api'
 import { AuthUser as User } from '@/services/AuthService'
@@ -26,6 +28,11 @@ import {
   persistAuditCycleState,
   TeamAuditCycle,
 } from '@/lib/auditCycle'
+import {
+  loadCompletedAudits,
+  mergeCompletedAudits,
+  persistCompletedAudits,
+} from '@/lib/completedAudits'
 
 export const AppContext = createContext<any>(undefined)
 
@@ -41,6 +48,7 @@ const emptyState: AppState = {
   transfers: [],
   suppliers: [],
   auditLogs: initialData.auditLogs,
+  completedAudits: initialData.completedAudits,
 }
 
 const AUDIT_STORAGE_KEY = 'estoque_pro_audit_logs'
@@ -157,6 +165,9 @@ export function AppProvider({
             role: 'Gestor',
             active: true,
           }
+      // Auditorias concluídas persistidas (fotos/assinatura) sobrepõem os
+      // seeds: o que o encarregado finalizou continua consultável.
+      const persistedAudits = loadCompletedAudits()
       setState((p) => ({
         ...p,
         currentUser: curr,
@@ -168,6 +179,7 @@ export function AppProvider({
         history: [...initialData.history],
         suppliers: [...initialData.suppliers],
         activities: [],
+        completedAudits: mergeCompletedAudits(initialData.completedAudits, persistedAudits),
       }))
       // Registra o login na trilha (1× por sessão), direto com o usuário demo —
       // o closure de logLogin veria o currentUser antigo (null).
@@ -1358,6 +1370,7 @@ export function AppProvider({
   const completeMandatoryAudit = async (
     teamId: string,
     items: Record<string, { status: ToolStatus; notes?: string; photoFile?: File }>,
+    signature?: string,
   ) => {
     const at = new Date().toISOString()
     // Foto obrigatória para itens faltando/danificados: mesmo fluxo da
@@ -1371,6 +1384,34 @@ export function AppProvider({
       }
       withPhotos[invId] = { status: st.status, notes: st.notes, photoUrl }
     }
+    const snapshotItems: CompletedAuditItem[] = Object.entries(withPhotos).map(
+      ([inventoryId, st]) => ({
+        inventoryId,
+        status: st.status as CompletedAuditItem['status'],
+        notes: st.notes,
+        photoUrl: st.photoUrl,
+      }),
+    )
+    // Snapshot completo para consulta do Gestor (checklist, fotos e
+    // assinatura do encarregado), persistido em localStorage.
+    const completedAudit: CompletedAudit = {
+      id: crypto.randomUUID(),
+      teamId,
+      teamName: state.teams.find((t) => t.id === teamId)?.name || 'Equipe',
+      leaderName: state.currentUser?.name || 'Encarregado',
+      leaderRole: state.currentUser?.role,
+      date: at,
+      periodDays: auditCyclePersisted.periodDays,
+      totalChecked: snapshotItems.length,
+      discrepancies: snapshotItems.filter((st) => st.status !== 'present').length,
+      items: snapshotItems,
+      signature: signature || undefined,
+    }
+    setState((p) => {
+      const nextAudits = mergeCompletedAudits(p.completedAudits, [completedAudit])
+      persistCompletedAudits(nextAudits)
+      return { ...p, completedAudits: nextAudits }
+    })
     submitChecklist(
       teamId,
       state.currentUser?.name || 'Encarregado',

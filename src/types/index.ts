@@ -117,6 +117,33 @@ export interface Checklist {
   discrepancies: number
   totalChecked?: number
 }
+export type AuditItemStatus = 'present' | 'missing' | 'damaged'
+
+/** Snapshot de um item verificado durante a auditoria concluída. */
+export interface CompletedAuditItem {
+  inventoryId: string
+  status: AuditItemStatus
+  notes?: string
+  /** URL da foto anexada (data URL ou upload) quando item divergente. */
+  photoUrl?: string
+}
+
+/** Auditoria obrigatória concluída — preservada para consulta do Gestor. */
+export interface CompletedAudit {
+  id: string
+  teamId: string
+  teamName: string
+  leaderName: string
+  leaderRole?: string
+  date: string
+  periodDays: number
+  totalChecked: number
+  discrepancies: number
+  items: CompletedAuditItem[]
+  /** Assinatura digital do encarregado (data URL do canvas). */
+  signature?: string
+}
+
 export interface Transfer {
   id: string
   inventoryId: string
@@ -161,4 +188,5 @@ export interface AppState {
   transfers: Transfer[]
   suppliers: RepairSupplier[]
   auditLogs: AuditLog[]
+  completedAudits: CompletedAudit[]
 }
