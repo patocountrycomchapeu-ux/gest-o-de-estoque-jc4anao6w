@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import { authService, AuthUser, AuthSession } from '@/services/AuthService'
+import { isLocalDemoSession } from '@/lib/localAuth'
 
 interface AuthContextType {
   user: AuthUser | null
@@ -44,6 +45,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!error && data?.user) {
       setSession(data.session)
       setUser(data.user)
+      if (isLocalDemoSession()) return { error: null }
       import('@/lib/api').then(({ apiFetch }) => {
         apiFetch('/logs-acesso', {
           method: 'POST',

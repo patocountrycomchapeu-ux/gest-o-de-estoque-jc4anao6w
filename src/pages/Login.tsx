@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Package, ShieldAlert, Mail, Lock, User, CheckCircle2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
+import { DEMO_USERNAME } from '@/lib/localAuth'
 
 type ViewMode = 'login' | 'register'
 
@@ -47,10 +48,14 @@ export default function Login() {
     setError('')
     setSuccessMsg('')
 
-    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+    const trimmedEmail = email.trim()
+    // Aceita "Admin" (com ou sem @) além do formato de e-mail, para o acesso demo.
+    const isDemoUser = trimmedEmail.replace(/^@+/, '').toLowerCase() === DEMO_USERNAME.toLowerCase()
+    if (!trimmedEmail || (!/^\S+@\S+\.\S+$/.test(trimmedEmail) && !isDemoUser)) {
       setError('Por favor, informe um email válido.')
       return
     }
+    if (trimmedEmail !== email) setEmail(trimmedEmail)
 
     setLoading(true)
 
@@ -169,14 +174,15 @@ export default function Login() {
               </div>
             )}
             <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
+              <Label htmlFor="email">Email ou usuário</Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="email"
-                  type="email"
+                  type="text"
+                  inputMode="email"
                   placeholder="seu@email.com"
-                  autoComplete="email"
+                  autoComplete="username"
                   className="pl-9"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}

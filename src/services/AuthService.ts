@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import { getLocalSession, isLocalDemoSession, signInLocally, signOutLocally } from '@/lib/localAuth'
 
 export interface AuthUser {
   id: string
@@ -26,6 +27,7 @@ export class AuthService {
   }
 
   async signIn(email: string, password: string) {
+    // O fluxo real do backend Java continua sendo o PRIMEIRO caminho tentado.
     try {
       const data = await apiFetch('/auth/login', {
         method: 'POST',
@@ -43,8 +45,24 @@ export class AuthService {
         }
       }
       throw new Error('E-mail ou senha inválidos.')
-    } catch (error: any) {
-      return { data: null, error: { message: error.message } }
+    } catch (backendError: any) {
+      // FALLBACK de demonstração: backend indisponível (405, rede, 5xx) ou
+      // credencial não reconhecida por ele — valida localmente o usuário
+      // admin demo. O erro cru do backend nunca é exposto: mensagem amigável.
+      const localSession = signInLocally(email, password)
+      if (localSession)
+        return { data: { session: localSession, user: localSession.user }, error: null }
+      // Backend recusou (401) ou indisponível (405/5xx/rede) e a validação
+      // local também não reconheceu a credencial: mensagem amigável padrão.
+      const isCredencialInvalida = backendError?.status !== 403 && backendError?.status !== 409
+      return {
+        data: null,
+        error: {
+          message: isCredencialInvalida
+            ? 'Usuário ou senha inválidos. Verifique e tente novamente.'
+            : backendError?.message || 'Não foi possível entrar. Tente novamente em instantes.',
+        },
+      }
     }
   }
 
@@ -77,6 +95,7 @@ export class AuthService {
   }
 
   async signOut() {
+    signOutLocally()
     localStorage.removeItem('jwt_token')
     return { error: null }
   }
@@ -85,6 +104,12 @@ export class AuthService {
     try {
       const token = localStorage.getItem('jwt_token')
       if (!token) return { data: { session: null }, error: null }
+
+      // Sessão simulada local: reconstruída do localStorage, sem chamar o backend.
+      if (isLocalDemoSession()) {
+        const localSession = getLocalSession()
+        return { data: { session: localSession }, error: null }
+      }
 
       const data = await apiFetch('/auth/me')
       const user = data.user || data

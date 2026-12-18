@@ -1,5 +1,7 @@
 const API_URL = import.meta.env.VITE_API_URL || '/api'
 
+import { isLocalDemoSession } from '@/lib/localAuth'
+
 export const camelToSnake = (obj: any): any => {
   if (Array.isArray(obj)) {
     return obj.map(camelToSnake)
@@ -89,7 +91,9 @@ export const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}))
-    if (response.status === 401) {
+    // Sessão simulada local (demo): o backend não conhece o token fake —
+    // um 401 aqui não pode deslogar nem redirecionar.
+    if (response.status === 401 && !isLocalDemoSession()) {
       localStorage.removeItem('jwt_token')
       if (window.location.pathname !== '/login') {
         // Sessão expirada: volta ao login com aviso visível.

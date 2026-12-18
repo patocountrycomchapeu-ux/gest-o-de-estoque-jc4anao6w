@@ -16,6 +16,7 @@ import { toast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
 import { initialData } from './mockData'
 import { buildAuditLog } from '@/lib/audit'
+import { isLocalDemoSession } from '@/lib/localAuth'
 
 export const AppContext = createContext<any>(undefined)
 
@@ -109,6 +110,53 @@ export function AppProvider({
     }
 
     setIsStoreLoading(true)
+
+    // MODO DEMONSTRAÇÃO (sem backend): o login local cria o usuário admin
+    // (papel Gestor) e todo o estado vem dos seeds de mockData. Nada chama
+    // a API — o backend Java continua sendo o caminho real quando existir.
+    if (isLocalDemoSession()) {
+      const demo = initialData.users.find((u) => u.id === authUser.id)
+      const curr: User = demo
+        ? { ...demo }
+        : {
+            id: authUser.id,
+            name: authUser.nome || 'Administrador',
+            email: authUser.email,
+            role: 'Gestor',
+            active: true,
+          }
+      setState((p) => ({
+        ...p,
+        currentUser: curr,
+        users: initialData.users.map((u) => (u.id === curr.id ? curr : u)),
+        nodes: [...initialData.nodes],
+        teams: [...initialData.teams],
+        inventory: [...initialData.inventory],
+        transfers: [...initialData.transfers],
+        history: [...initialData.history],
+        suppliers: [...initialData.suppliers],
+        activities: [],
+      }))
+      // Registra o login na trilha (1× por sessão), direto com o usuário demo —
+      // o closure de logLogin veria o currentUser antigo (null).
+      const loginKey = `estoque_pro_audit_login_${curr.id}`
+      if (!sessionStorage.getItem(loginKey)) {
+        sessionStorage.setItem(loginKey, '1')
+        setState((p) => ({
+          ...p,
+          auditLogs: [
+            buildAuditLog({
+              actionType: 'login',
+              description: 'Sessão iniciada no sistema.',
+              user: curr,
+            }),
+            ...p.auditLogs,
+          ],
+        }))
+      }
+      setIsStoreLoading(false)
+      return
+    }
 
     const loadData = async () => {
       try {
