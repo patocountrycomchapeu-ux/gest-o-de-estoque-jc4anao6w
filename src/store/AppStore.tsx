@@ -9,6 +9,7 @@ import {
   AddInventoryPayload,
   InventoryItem,
   AuditLog,
+  AuditItemStatus,
   CompletedAudit,
   CompletedAuditItem,
 } from '@/types'
@@ -42,6 +43,13 @@ import {
   MIN_RETENTION_MONTHS,
   persistImageRetentionPolicy,
 } from '@/lib/imageRetention'
+import {
+  AuditDraft,
+  auditIssueMessages,
+  collectAuditIssues,
+  loadAuditDrafts,
+  persistAuditDrafts,
+} from '@/lib/auditDraft'
 
 export const AppContext = createContext<any>(undefined)
 
@@ -116,6 +124,9 @@ export function AppProvider({
   const [imageRetention, setImageRetentionState] = useState<ImageRetentionPolicy>(() =>
     loadImageRetentionPolicy(),
   )
+  // Rascunhos de auditorias obrigatórias em andamento (persistidos): o Gestor
+  // vê o que ficou incompleto — quem começou e não terminou fica visível.
+  const [auditDrafts, setAuditDrafts] = useState<AuditDraft[]>(() => loadAuditDrafts())
   const { signOut } = useAuth()
 
   /** Ciclos de auditoria obrigatória por equipe (15 em 15 dias, configurável). */
@@ -1417,14 +1428,43 @@ export function AppProvider({
     signature?: string,
   ) => {
     const at = new Date().toISOString()
+    // VALIDAÇÃO DURA (defesa no próprio store, além do bloqueio visual): só
+    // finaliza com todos os itens marcados, toda divergência com descrição E
+    // foto e assinatura feita. Nada de "falar que fez e não fazer".
+    const teamItems = state.inventory.filter((i) => i.teamId === teamId && i.active !== false)
+    const labels: Record<string, string> = {}
+    teamItems.forEach((item, idx) => {
+      labels[item.id] = item.assetNumber || `Item ${idx + 1}`
+    })
+    const statusView: Record<
+      string,
+      { status?: AuditItemStatus; notes?: string; hasPhoto?: boolean }
+    > = {}
+    for (const [invId, st] of Object.entries(items)) {
+      statusView[invId] = { status: st.status, notes: st.notes, hasPhoto: !!st.photoFile }
+    }
+    const problems = auditIssueMessages(collectAuditIssues(labels, statusView, !!signature))
+    if (teamItems.some((i) => !statusView[i.id])) {
+      problems.push('Há itens ativos da equipe que não foram verificados.')
+    }
+    if (problems.length) {
+      toast({
+        title: 'Auditoria incompleta',
+        description: `Não é possível finalizar: ${problems.join(' ')}`,
+        variant: 'destructive',
+      })
+      return { ok: false as const, problems }
+    }
     // Foto obrigatória para itens faltando/danificados: mesmo fluxo da
     // auditoria de equipe existente (upload antes de aplicar o checklist).
+    // Sem backend (modo demo), o upload falha e a foto fica como data URL
+    // local — a exigência de foto continua valendo.
     const withPhotos: Record<string, { status: ToolStatus; notes?: string; photoUrl?: string }> = {}
     for (const [invId, st] of Object.entries(items)) {
       let photoUrl: string | undefined
       if (st.photoFile) {
         const url = await uploadPhoto(st.photoFile)
-        if (url) photoUrl = url
+        photoUrl = url || (await fileToDataUrl(st.photoFile)) || undefined
       }
       withPhotos[invId] = { status: st.status, notes: st.notes, photoUrl }
     }
@@ -1468,6 +1508,25 @@ export function AppProvider({
       persistAuditCycleState(next)
       return next
     })
+    // Auditoria concluída: o rascunho em andamento deixa de existir.
+    setAuditDrafts((p) => {
+      const next = p.filter((d) => d.teamId !== teamId)
+      persistAuditDrafts(next)
+      return next
+    })
+    return { ok: true, problems: [] as string[] }
+  }
+
+  /**
+   * Salva/atualiza o rascunho da auditoria obrigatória em andamento (por
+   * equipe). Persiste em localStorage no padrão do projeto (sem banco).
+   */
+  const saveAuditDraft = (draft: AuditDraft) => {
+    setAuditDrafts((p) => {
+      const next = [draft, ...p.filter((d) => d.teamId !== draft.teamId)]
+      persistAuditDrafts(next)
+      return next
+    })
   }
 
   /** Ajusta a política de retenção de imagens (apenas Gestor, /configuracoes). */
@@ -1497,6 +1556,8 @@ export function AppProvider({
       isStoreLoading,
       teamAuditCycles,
       mandatoryAuditTeamId,
+      auditDrafts,
+      saveAuditDraft,
       setAuditPeriodDays,
       completeMandatoryAudit,
       auditPeriodDays: auditCyclePersisted.periodDays,
@@ -1523,7 +1584,7 @@ export function AppProvider({
       logAudit,
       appendAuditLogs,
     }),
-    [state, kpis, isStoreLoading, imageRetention],
+    [state, kpis, isStoreLoading, imageRetention, teamAuditCycles, auditDrafts],
   )
   return <AppContext.Provider value={val}>{children}</AppContext.Provider>
 }

@@ -7,14 +7,33 @@ import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { SignaturePad } from '@/components/SignaturePad'
 import { Badge } from '@/components/ui/badge'
-import { AlertTriangle, Camera, CheckCircle2, ClipboardCheck, Lock, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  ClipboardCheck,
+  ListChecks,
+  Lock,
+  X,
+} from 'lucide-react'
 import { ToolStatus } from '@/types'
 import { cn } from '@/lib/utils'
+import {
+  AuditDraft,
+  auditIssueMessages,
+  auditIssuesCount,
+  collectAuditIssues,
+} from '@/lib/auditDraft'
+
+type ItemEntry = { status?: ToolStatus; notes?: string; photoFile?: File }
 
 /**
  * Tela de bloqueio obrigatório: aparece sobre todo o sistema quando o
  * encarregado tem auditoria pendente (ciclo vencido). Só é dispensada ao
- * finalizar a auditoria de TODOS os itens ativos da equipe.
+ * finalizar a auditoria de TODOS os itens ativos da equipe — com validação
+ * dura: nada é finalizado enquanto houver item sem marcação, divergência sem
+ * descrição/foto ou assinatura pendente; as pendências ficam listadas em tela
+ * e o rascunho em andamento persiste para o Gestor (auditoria incompleta).
  */
 export function MandatoryAuditLock() {
   const {
@@ -23,6 +42,7 @@ export function MandatoryAuditLock() {
     inventory,
     getNodePath,
     completeMandatoryAudit,
+    saveAuditDraft,
     auditPeriodDays,
     teamAuditCycles,
   } = useAppStore()
@@ -45,48 +65,83 @@ export function MandatoryAuditLock() {
     return inventory.filter((i) => i.teamId === pendingTeamId && i.active !== false)
   }, [inventory, pendingTeamId])
 
-  const [items, setItems] = useState<
-    Record<string, { status: ToolStatus; notes?: string; photoFile?: File }>
-  >({})
+  const labelOf = (id: string, index?: number) => {
+    const item = teamItems.find((i) => i.id === id)
+    if (item) return item.assetNumber || `Item ${teamItems.indexOf(item) + 1}`
+    return index !== undefined ? `Item ${index + 1}` : 'Item'
+  }
 
-  // Cada item exige marcação explícita do encarregado (presente/faltando/
-  // danificado); divergências exigem descrição + foto.
-  const checkedCount = teamItems.filter((i) => items[i.id]).length
+  const itemLabels = useMemo(() => {
+    const labels: Record<string, string> = {}
+    teamItems.forEach((item, idx) => {
+      labels[item.id] = item.assetNumber || `Item ${idx + 1}`
+    })
+    return labels
+  }, [teamItems])
+
+  const [items, setItems] = useState<Record<string, ItemEntry>>({})
+
+  // Rascunho persistido a cada alteração (sem fotos — File não é serializável):
+  // o Gestor vê a auditoria incompleta e o encarregado não perde o que marcou.
+  useEffect(() => {
+    if (!pendingTeamId || !currentUser) return
+    if (Object.keys(items).length === 0) return
+    const draft: AuditDraft = {
+      teamId: pendingTeamId,
+      leaderId: currentUser.id,
+      leaderName: currentUser.name,
+      startedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      itemLabels,
+      items: Object.entries(items).map(([inventoryId, st]) => ({
+        inventoryId,
+        status: st.status,
+        notes: st.notes,
+        hasPhoto: !!st.photoFile,
+      })),
+    }
+    saveAuditDraft(draft)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items])
+
+  // Pendências calculadas ao vivo — a MESMA validação usada na finalização.
+  const issues = useMemo(() => {
+    const statusView: Record<string, { status?: ToolStatus; notes?: string; hasPhoto?: boolean }> =
+      {}
+    for (const [invId, st] of Object.entries(items)) {
+      statusView[invId] = { status: st.status, notes: st.notes, hasPhoto: !!st.photoFile }
+    }
+    return collectAuditIssues(itemLabels, statusView, !!signature)
+  }, [items, itemLabels, signature])
+
+  const checkedCount = teamItems.filter((i) => items[i.id]?.status).length
   const totalCount = teamItems.length
   const progressPct = totalCount > 0 ? (checkedCount / totalCount) * 100 : 0
   const allChecked = checkedCount === totalCount
+  const issueCount = auditIssuesCount(issues)
+  const canFinish = issueCount === 0
 
   if (!pendingTeamId) return null
 
   const team = teams.find((t) => t.id === pendingTeamId)
 
-  const validateBeforeSubmit = (): string | null => {
-    for (const item of teamItems) {
-      const st = items[item.id]
-      if (!st) return `Item ${item.assetNumber || 'sem número'} ainda não verificado.`
-      if (st.status === 'missing' || st.status === 'damaged') {
-        if (!st.notes?.trim())
-          return `Descrição obrigatória para o item divergente (${item.assetNumber || 'S/N'}).`
-        if (!st.photoFile)
-          return `Foto obrigatória para o item divergente (${item.assetNumber || 'S/N'}).`
-      }
-    }
-    return null
-  }
-
   const handleFinish = async () => {
     setShowError(null)
-    const validationError = validateBeforeSubmit()
-    if (validationError) {
-      setShowError(validationError)
-      return
-    }
-    if (!signature) {
-      setShowError('Assinatura digital é obrigatória para finalizar a auditoria.')
+    if (!canFinish) {
+      const messages = auditIssueMessages(issues)
+      setShowError(
+        messages.length
+          ? `Não é possível finalizar ainda: ${messages.join(' ')}`
+          : 'Há pendências a resolver antes de finalizar.',
+      )
       return
     }
     setSubmitting(true)
-    await completeMandatoryAudit(pendingTeamId, items, signature)
+    await completeMandatoryAudit(
+      pendingTeamId,
+      items as Record<string, Required<ItemEntry>>,
+      signature,
+    )
     setSubmitting(false)
   }
 
@@ -135,13 +190,59 @@ export function MandatoryAuditLock() {
             </CardContent>
           </Card>
 
+          {/* Pendências ao vivo: a auditoria NÃO finaliza enquanto esta lista
+              não estiver vazia — nada de "falar que fez e não fazer". */}
+          <Card className={cn(canFinish ? 'border-emerald-500/50' : 'border-amber-500/60')}>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <ListChecks className="h-5 w-5" aria-hidden="true" />
+                Pendências para finalizar
+                <Badge
+                  aria-live="polite"
+                  className={
+                    canFinish
+                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-400 border-transparent'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-400 border-transparent'
+                  }
+                >
+                  {canFinish ? 'Tudo ok' : `${issueCount} pendência(s)`}
+                </Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {canFinish ? (
+                <p className="text-sm text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Todos os itens marcados, divergências com foto e descrição, assinatura feita.
+                  Finalize abaixo.
+                </p>
+              ) : (
+                <ul className="space-y-1.5 text-sm text-destructive" aria-live="polite">
+                  {auditIssueMessages(issues).map((m) => (
+                    <li key={m} className="flex items-start gap-2">
+                      <X className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
+                      <span>{m}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
           <div className="space-y-3">
             {teamItems.map((item, index) => {
               const st = items[item.id]
               const path = getNodePath(item.treeNodeId)
               const name = path.find((n) => n.level === 'linha')?.name || 'Item'
+              const itemProblem =
+                issues.unmarked.includes(itemLabels[item.id]) ||
+                issues.missingDescription.includes(itemLabels[item.id]) ||
+                issues.missingPhoto.includes(itemLabels[item.id])
               return (
-                <Card key={item.id}>
+                <Card
+                  key={item.id}
+                  className={cn(itemProblem && 'border-red-400 dark:border-red-500/60')}
+                >
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -270,6 +371,26 @@ export function MandatoryAuditLock() {
                         )}
                       </div>
                     )}
+
+                    {st?.status === 'missing' && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor={`notes-m-${item.id}`} className="text-xs">
+                          Descrição da divergência (obrigatória)
+                        </Label>
+                        <Input
+                          id={`notes-m-${item.id}`}
+                          value={st.notes || ''}
+                          onChange={(e) =>
+                            setItems((p) => ({
+                              ...p,
+                              [item.id]: { ...p[item.id], notes: e.target.value },
+                            }))
+                          }
+                          placeholder="Ex.: não localizado na verificação..."
+                          className="h-8 text-xs"
+                        />
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               )
@@ -299,15 +420,16 @@ export function MandatoryAuditLock() {
             <Button
               size="lg"
               onClick={handleFinish}
-              disabled={!allChecked || !signature || submitting}
+              disabled={!canFinish || submitting}
+              aria-describedby={canFinish ? undefined : 'finish-blocked-reason'}
               className="w-full sm:w-auto"
             >
               <ClipboardCheck className="h-5 w-5 mr-2" />
               {submitting ? 'Salvando...' : 'Finalizar auditoria obrigatória'}
             </Button>
-            {!allChecked && (
-              <p className="text-xs text-muted-foreground">
-                Verifique todos os itens para liberar o sistema.
+            {!canFinish && (
+              <p id="finish-blocked-reason" className="text-xs text-muted-foreground">
+                Resolva as {issueCount} pendência(s) listadas acima para liberar o sistema.
               </p>
             )}
           </div>
