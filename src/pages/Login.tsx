@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Package, ShieldAlert, Mail, Lock, User, CheckCircle2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DEMO_USERNAME } from '@/lib/localAuth'
+import { DEMO_USERNAMES } from '@/lib/localAuth'
 
 type ViewMode = 'login' | 'register'
 
@@ -49,8 +49,9 @@ export default function Login() {
     setSuccessMsg('')
 
     const trimmedEmail = email.trim()
-    // Aceita "Admin" (com ou sem @) além do formato de e-mail, para o acesso demo.
-    const isDemoUser = trimmedEmail.replace(/^@+/, '').toLowerCase() === DEMO_USERNAME.toLowerCase()
+    // Aceita "Admin"/"Carlos" (com ou sem @) além do formato de e-mail, para o acesso demo.
+    const normalizedEmail = trimmedEmail.replace(/^@+/, '').toLowerCase()
+    const isDemoUser = DEMO_USERNAMES.some((n) => n.toLowerCase() === normalizedEmail)
     if (!trimmedEmail || (!/^\S+@\S+\.\S+$/.test(trimmedEmail) && !isDemoUser)) {
       setError('Por favor, informe um email válido.')
       return

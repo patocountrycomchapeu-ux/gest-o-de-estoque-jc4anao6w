@@ -13,6 +13,7 @@ import type { AuthSession, AuthUser } from '@/services/AuthService'
  * real com o backend.
  */
 export const DEMO_USERNAME = 'Admin'
+export const DEMO_USERNAMES = ['Admin', 'Carlos']
 
 /** CREDENCIAL DE DEMONSTRAÇÃO — remover na integração real com o backend. */
 const DEMO_PASSWORD = 'Admin123'
@@ -20,21 +21,37 @@ const DEMO_PASSWORD = 'Admin123'
 const LOCAL_SESSION_KEY = 'estoque_pro_local_session'
 const LOCAL_TOKEN_PREFIX = 'local-demo.'
 
-/** Usuário admin equivalente ao "Administrador Master" do mockData (id 'u1'). */
-const demoUser: AuthUser = {
-  id: 'u1',
-  email: 'admin@estoque.pro',
-  nome: 'Administrador Master',
-  full_name: 'Administrador Master',
-}
+/**
+ * Contas de demonstração (mesmos ids do mockData):
+ * - u1 "Admin": Gestor (nunca é travado pela auditoria obrigatória).
+ * - u2 "Carlos": Encarregado da Equipe Tacha 1 (t1) — é travado quando o
+ *   ciclo de auditoria vence, para permitir testar o bloqueio.
+ */
+const demoUsers: AuthUser[] = [
+  {
+    id: 'u1',
+    email: 'admin@estoque.pro',
+    nome: 'Administrador Master',
+    full_name: 'Administrador Master',
+  },
+  {
+    id: 'u2',
+    email: 'carlos@estoque.pro',
+    nome: 'Carlos (Líder Tacha 1)',
+    full_name: 'Carlos (Líder Tacha 1)',
+  },
+]
 
 /**
- * Aceita "Admin" (com ou sem @, sem diferenciar maiúsculas) ou o e-mail do
- * usuário demo. A comparação é normalizada para evitar variação de digitação.
+ * Aceita "Admin"/"Carlos" (com ou sem @, sem diferenciar maiúsculas) ou o
+ * e-mail de um dos usuários demo. Comparação normalizada contra variação de
+ * digitação.
  */
 const matchesUsername = (value: string) => {
   const normalized = value.trim().replace(/^@+/, '').toLowerCase()
-  return normalized === DEMO_USERNAME.toLowerCase() || normalized === demoUser.email
+  return demoUsers.some(
+    (u) => normalized === u.email || DEMO_USERNAMES.some((n) => n.toLowerCase() === normalized),
+  )
 }
 
 /** A sessão local é marcada por um token com prefixo próprio. */
@@ -50,9 +67,14 @@ export const isLocalDemoSession = () => {
 export const signInLocally = (email: string, password: string): AuthSession | null => {
   if (!matchesUsername(email) || password !== DEMO_PASSWORD) return null
 
+  const normalized = email.trim().replace(/^@+/, '').toLowerCase()
+  const matched =
+    demoUsers.find((u) => normalized === u.email) ||
+    (normalized === 'carlos' ? demoUsers[1] : demoUsers[0])
+
   const session: AuthSession = {
     access_token: `${LOCAL_TOKEN_PREFIX}${crypto.randomUUID()}`,
-    user: { ...demoUser },
+    user: { ...matched },
   }
   localStorage.setItem('jwt_token', session.access_token)
   localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ user: session.user }))

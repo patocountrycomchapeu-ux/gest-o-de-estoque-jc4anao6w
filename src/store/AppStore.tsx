@@ -17,6 +17,15 @@ import { useAuth } from '@/hooks/use-auth'
 import { initialData } from './mockData'
 import { buildAuditLog } from '@/lib/audit'
 import { isLocalDemoSession } from '@/lib/localAuth'
+import { uploadPhoto } from '@/lib/storage'
+import {
+  buildTeamAuditCycles,
+  DEFAULT_AUDIT_PERIOD_DAYS,
+  isMandatoryAuditResponsible,
+  loadAuditCycleState,
+  persistAuditCycleState,
+  TeamAuditCycle,
+} from '@/lib/auditCycle'
 
 export const AppContext = createContext<any>(undefined)
 
@@ -86,7 +95,30 @@ export function AppProvider({
 }) {
   const [isStoreLoading, setIsStoreLoading] = useState(true)
   const [state, setState] = useState<AppState>(emptyState)
+  const [auditCyclePersisted, setAuditCyclePersisted] = useState(() => loadAuditCycleState())
   const { signOut } = useAuth()
+
+  /** Ciclos de auditoria obrigatória por equipe (15 em 15 dias, configurável). */
+  const teamAuditCycles = useMemo(
+    () =>
+      buildTeamAuditCycles(
+        state.teams,
+        auditCyclePersisted.lastAuditByTeam,
+        auditCyclePersisted.periodDays,
+      ),
+    [state.teams, auditCyclePersisted],
+  )
+
+  /**
+   * Trava obrigatória do encarregado: equipe do usuário logado com ciclo
+   * vencido (ou nunca auditada). Só o papel "Encarregado" é travado.
+   */
+  const mandatoryAuditTeamId = useMemo(() => {
+    const curr = state.currentUser
+    if (!curr || !isMandatoryAuditResponsible(curr.role)) return null
+    const cycle = teamAuditCycles.find((c) => c.teamId === curr.teamId)
+    return cycle?.status === 'overdue' ? (curr.teamId as string) : null
+  }, [state.currentUser, teamAuditCycles])
 
   // A trilha de auditoria nunca é apagada: carrega o que já foi registrado
   // (incluindo registros de itens/equipes já inativados) e mescla com os seeds.
@@ -1305,11 +1337,64 @@ export function AppProvider({
     }
   }
 
+  /** Ajusta o período do ciclo (apenas Gestor, na tela de configurações). */
+  const setAuditPeriodDays = (days: number) => {
+    const safe = Number.isFinite(days) && days >= 1 ? Math.floor(days) : DEFAULT_AUDIT_PERIOD_DAYS
+    setAuditCyclePersisted((p) => {
+      const next = { ...p, periodDays: safe }
+      persistAuditCycleState(next)
+      return next
+    })
+    logAudit({
+      actionType: 'edicao',
+      description: `Período do ciclo de auditoria obrigatória ajustado para ${safe} dias.`,
+    })
+  }
+
+  /**
+   * Conclui a auditoria obrigatória do encarregado: aplica o checklist
+   * (regras existentes), registra na trilha e reinicia o ciclo de 15 dias.
+   */
+  const completeMandatoryAudit = async (
+    teamId: string,
+    items: Record<string, { status: ToolStatus; notes?: string; photoFile?: File }>,
+  ) => {
+    const at = new Date().toISOString()
+    // Foto obrigatória para itens faltando/danificados: mesmo fluxo da
+    // auditoria de equipe existente (upload antes de aplicar o checklist).
+    const withPhotos: Record<string, { status: ToolStatus; notes?: string; photoUrl?: string }> = {}
+    for (const [invId, st] of Object.entries(items)) {
+      let photoUrl: string | undefined
+      if (st.photoFile) {
+        const url = await uploadPhoto(st.photoFile)
+        if (url) photoUrl = url
+      }
+      withPhotos[invId] = { status: st.status, notes: st.notes, photoUrl }
+    }
+    submitChecklist(
+      teamId,
+      state.currentUser?.name || 'Encarregado',
+      withPhotos,
+      Object.values(withPhotos).filter((st) => st.status !== 'present').length,
+      Object.keys(withPhotos).length,
+    )
+    setAuditCyclePersisted((p) => {
+      const next = { ...p, lastAuditByTeam: { ...p.lastAuditByTeam, [teamId]: at } }
+      persistAuditCycleState(next)
+      return next
+    })
+  }
+
   const val = useMemo(
     () => ({
       ...state,
       kpis,
       isStoreLoading,
+      teamAuditCycles,
+      mandatoryAuditTeamId,
+      setAuditPeriodDays,
+      completeMandatoryAudit,
+      auditPeriodDays: auditCyclePersisted.periodDays,
       addNode,
       addInventoryItem,
       updateInventoryItem,

@@ -9,6 +9,7 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Link } from 'react-router-dom'
 import { ExportInventoryButton } from '@/components/ExportInventoryButton'
+import { AuditCycleCard } from '@/components/AuditCycleCard'
 
 export default function Index() {
   const { kpis, inventory, activities, currentUser, nodes, teams } = useAppStore()
@@ -89,6 +90,8 @@ export default function Index() {
         </div>
         <ExportInventoryButton />
       </div>
+
+      <AuditCycleCard />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpiCards.map((kpi) => (

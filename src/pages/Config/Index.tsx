@@ -25,11 +25,22 @@ import { apiFetch } from '@/lib/api'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
 
 export default function ConfigPage() {
-  const { users, currentUser, toggleUserStatus, updateUserRole, updateProfile } = useAppStore()
+  const {
+    users,
+    currentUser,
+    toggleUserStatus,
+    updateUserRole,
+    updateProfile,
+    teamAuditCycles,
+    teams,
+    setAuditPeriodDays,
+    auditPeriodDays,
+  } = useAppStore()
   const { theme, setTheme } = useTheme()
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteName, setInviteName] = useState('')
@@ -37,6 +48,7 @@ export default function ConfigPage() {
   const [isInviting, setIsInviting] = useState(false)
   const [logs, setLogs] = useState<any[]>([])
   const [isLoadingLogs, setIsLoadingLogs] = useState(false)
+  const [periodDraft, setPeriodDraft] = useState<number>(auditPeriodDays)
 
   const fetchLogs = async () => {
     setIsLoadingLogs(true)
@@ -101,6 +113,7 @@ export default function ConfigPage() {
           <TabsTrigger value="usuarios">Gestão de Usuários</TabsTrigger>
           <TabsTrigger value="convites">Convites</TabsTrigger>
           <TabsTrigger value="logs">Logs de Acesso</TabsTrigger>
+          <TabsTrigger value="auditoria-ciclo">Auditoria Obrigatória</TabsTrigger>
           <TabsTrigger value="preferencias">Preferências</TabsTrigger>
         </TabsList>
 
@@ -285,6 +298,91 @@ export default function ConfigPage() {
                       )
                     })
                   )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="auditoria-ciclo" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Ciclo de Auditoria Obrigatória</CardTitle>
+              <CardDescription>
+                Cada equipe deve ser auditada pelo seu encarregado a cada N dias. Quando o ciclo
+                vence, o encarregado é bloqueado até auditar todos os itens ativos da equipe.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-end gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="periodo-ciclo">Período do ciclo (dias)</Label>
+                  <Input
+                    id="periodo-ciclo"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={365}
+                    value={periodDraft}
+                    onChange={(e) => setPeriodDraft(Number(e.target.value))}
+                    className="w-32"
+                  />
+                </div>
+                <Button
+                  onClick={() => {
+                    if (!Number.isFinite(periodDraft) || periodDraft < 1 || periodDraft > 365) {
+                      toast.error('Informe um período entre 1 e 365 dias.')
+                      return
+                    }
+                    setAuditPeriodDays(periodDraft)
+                    toast.success('Período do ciclo atualizado.')
+                  }}
+                >
+                  Salvar período
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Status por equipe</CardTitle>
+              <CardDescription>Última auditoria concluída e dias restantes.</CardDescription>
+            </CardHeader>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-muted/40">
+                  <TableRow>
+                    <TableHead>Equipe</TableHead>
+                    <TableHead>Última auditoria</TableHead>
+                    <TableHead>Situação</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(teamAuditCycles || []).map((c) => {
+                    const team = teams.find((t) => t.id === c.teamId)
+                    return (
+                      <TableRow key={c.teamId}>
+                        <TableCell className="font-medium text-sm">{team?.name || '—'}</TableCell>
+                        <TableCell className="text-sm">
+                          {c.lastAuditAt
+                            ? format(new Date(c.lastAuditAt), 'dd/MM/yyyy HH:mm')
+                            : 'Nunca auditada'}
+                        </TableCell>
+                        <TableCell>
+                          {c.status === 'overdue' ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400">
+                              Vencida
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
+                              Faltam {c.daysRemaining} dia(s)
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    )
+                  })}
                 </TableBody>
               </Table>
             </CardContent>
