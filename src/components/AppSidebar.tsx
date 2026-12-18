@@ -21,6 +21,7 @@ import {
   User,
   ShieldCheck,
   ClipboardCheck,
+  GitCompareArrows,
 } from 'lucide-react'
 import {
   canViewTree,
@@ -119,16 +120,28 @@ export function AppSidebar() {
             )}
 
             {canViewCompletedAudits(currentUser) && (
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  asChild
-                  isActive={location.pathname.startsWith('/auditorias-concluidas')}
-                >
-                  <Link to="/auditorias-concluidas">
-                    <ClipboardCheck /> Auditorias Concluídas
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
+              <>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={location.pathname.startsWith('/auditorias-concluidas')}
+                  >
+                    <Link to="/auditorias-concluidas">
+                      <ClipboardCheck /> Auditorias Concluídas
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={location.pathname.startsWith('/comparar-auditorias')}
+                  >
+                    <Link to="/comparar-auditorias">
+                      <GitCompareArrows /> Comparar Equipes
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </>
             )}
 
             {canViewReports(currentUser) && (

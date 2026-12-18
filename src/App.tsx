@@ -34,6 +34,7 @@ import {
 } from '@/lib/permissions'
 import AuditPage from './pages/Audit/Index'
 import CompletedAuditsPage from './pages/Audit/CompletedAudits'
+import TeamComparisonPage from './pages/Audit/TeamComparison'
 
 function AuthSkeleton() {
   return (
@@ -135,6 +136,7 @@ const AppRoutes = () => (
         </Route>
         <Route element={<RoleRoute accessCheck={canViewCompletedAudits} />}>
           <Route path="/auditorias-concluidas" element={<CompletedAuditsPage />} />
+          <Route path="/comparar-auditorias" element={<TeamComparisonPage />} />
         </Route>
         <Route path="/relatorios" element={<ReportsPage />} />
         <Route path="/perfil" element={<UserProfile />} />
