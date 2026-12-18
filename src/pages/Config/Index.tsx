@@ -20,6 +20,12 @@ import {
 } from '@/components/ui/select'
 import { Role } from '@/types'
 import { canManageUsers } from '@/lib/permissions'
+import {
+  ImageRetentionPolicy,
+  MAX_RETENTION_MONTHS,
+  MIN_RETENTION_MONTHS,
+} from '@/lib/imageRetention'
+import { ImageOff, Server, ShieldCheck } from 'lucide-react'
 import { Navigate } from 'react-router-dom'
 import { apiFetch } from '@/lib/api'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -40,6 +46,8 @@ export default function ConfigPage() {
     teams,
     setAuditPeriodDays,
     auditPeriodDays,
+    imageRetention,
+    setImageRetention,
   } = useAppStore()
   const { theme, setTheme } = useTheme()
   const [inviteEmail, setInviteEmail] = useState('')
@@ -49,6 +57,14 @@ export default function ConfigPage() {
   const [logs, setLogs] = useState<any[]>([])
   const [isLoadingLogs, setIsLoadingLogs] = useState(false)
   const [periodDraft, setPeriodDraft] = useState<number>(auditPeriodDays)
+  const [retentionDraft, setRetentionDraft] = useState<ImageRetentionPolicy>(imageRetention)
+
+  useEffect(() => {
+    setRetentionDraft(imageRetention)
+  }, [imageRetention])
+
+  // Seção restrita ao papel Gestor (a página já exige Gestor/Gerente).
+  const isGestorRole = currentUser?.role === 'Gestor'
 
   const fetchLogs = async () => {
     setIsLoadingLogs(true)
@@ -114,6 +130,7 @@ export default function ConfigPage() {
           <TabsTrigger value="convites">Convites</TabsTrigger>
           <TabsTrigger value="logs">Logs de Acesso</TabsTrigger>
           <TabsTrigger value="auditoria-ciclo">Auditoria Obrigatória</TabsTrigger>
+          {isGestorRole && <TabsTrigger value="retencao-imagens">Retenção de Imagens</TabsTrigger>}
           <TabsTrigger value="preferencias">Preferências</TabsTrigger>
         </TabsList>
 
@@ -385,6 +402,98 @@ export default function ConfigPage() {
                   })}
                 </TableBody>
               </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="retencao-imagens" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ImageOff className="h-5 w-5 text-primary" aria-hidden="true" /> Retenção de imagens
+                de auditoria
+              </CardTitle>
+              <CardDescription>
+                Define por quanto tempo as fotos dos itens divergentes e a assinatura das auditorias
+                concluídas ficam guardadas. A auditoria em si (equipe, encarregado, data, resultado
+                e descrições) nunca é apagada.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between gap-4 p-4 border rounded-md bg-muted/20">
+                <div>
+                  <div className="font-medium text-sm">
+                    Apagar imagens de auditorias automaticamente
+                  </div>
+                  <div className="text-xs text-muted-foreground max-w-xl">
+                    Com a opção ativada, as imagens são removidas após o período configurado —
+                    apenas o registro da auditoria permanece. Com a opção desativada, o histórico
+                    completo de fotos é mantido (recomendado quando a empresa possui servidor de
+                    armazenamento próprio).
+                  </div>
+                </div>
+                <Switch
+                  checked={retentionDraft.enabled}
+                  onCheckedChange={(v) => setRetentionDraft((p) => ({ ...p, enabled: v }))}
+                  aria-label="Apagar imagens de auditorias automaticamente"
+                />
+              </div>
+
+              {retentionDraft.enabled && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="retencao-meses">Período de retenção (meses)</Label>
+                    <Input
+                      id="retencao-meses"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_RETENTION_MONTHS}
+                      max={MAX_RETENTION_MONTHS}
+                      value={retentionDraft.retentionMonths}
+                      onChange={(e) =>
+                        setRetentionDraft((p) => ({
+                          ...p,
+                          retentionMonths: Number(e.target.value),
+                        }))
+                      }
+                      className="w-40"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      De {MIN_RETENTION_MONTHS} a {MAX_RETENTION_MONTHS} meses. Padrão: 12 (1 ano).
+                    </p>
+                  </div>
+                  <Button
+                    onClick={() => {
+                      const months = retentionDraft.retentionMonths
+                      if (
+                        !Number.isFinite(months) ||
+                        months < MIN_RETENTION_MONTHS ||
+                        months > MAX_RETENTION_MONTHS
+                      ) {
+                        toast.error(
+                          `Informe um período entre ${MIN_RETENTION_MONTHS} e ${MAX_RETENTION_MONTHS} meses.`,
+                        )
+                        return
+                      }
+                      setImageRetention(retentionDraft)
+                      toast.success('Política de retenção de imagens atualizada.')
+                    }}
+                  >
+                    Salvar retenção
+                  </Button>
+                </div>
+              )}
+
+              <p className="flex items-start gap-2 text-xs text-muted-foreground">
+                {retentionDraft.enabled ? (
+                  <ShieldCheck className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Server className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                )}
+                {retentionDraft.enabled
+                  ? `Imagens de auditorias concluídas há mais de ${retentionDraft.retentionMonths} mês(es) são apagadas deste navegador.`
+                  : 'Nada é apagado: todas as fotos e assinaturas continuam guardadas.'}
+              </p>
             </CardContent>
           </Card>
         </TabsContent>

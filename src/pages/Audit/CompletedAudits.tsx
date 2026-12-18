@@ -21,8 +21,10 @@ import {
   Eye,
   FileSignature,
   Image,
+  ImageOff,
   Search,
 } from 'lucide-react'
+import { RETENTION_REMOVAL_NOTE } from '@/lib/imageRetention'
 
 /**
  * Auditorias obrigatórias concluídas pelas equipes: lista com equipe,
@@ -173,6 +175,7 @@ export default function CompletedAuditsPage() {
                 const missing = divergences.filter((st) => st.status === 'missing').length
                 const damaged = divergences.filter((st) => st.status === 'damaged').length
                 const photos = photoCount(a)
+                const imagesRemoved = divergences.length > 0 && photos === 0
                 return (
                   <div
                     key={a.id}
@@ -206,10 +209,20 @@ export default function CompletedAuditsPage() {
                           <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                           {divergences.length} divergente(s)
                         </span>
-                        <span className="flex items-center gap-1">
-                          <Image className="h-3.5 w-3.5" aria-hidden="true" />
-                          {photos} foto(s)
-                        </span>
+                        {imagesRemoved ? (
+                          <span
+                            className="flex items-center gap-1 text-amber-600 dark:text-amber-400"
+                            title={RETENTION_REMOVAL_NOTE}
+                          >
+                            <ImageOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            Imagens removidas por retenção
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1">
+                            <Image className="h-3.5 w-3.5" aria-hidden="true" />
+                            {photos} foto(s)
+                          </span>
+                        )}
                         <span className="flex items-center gap-1">
                           <FileSignature className="h-3.5 w-3.5" aria-hidden="true" />
                           {a.signature ? 'Assinada' : 'Sem assinatura'}

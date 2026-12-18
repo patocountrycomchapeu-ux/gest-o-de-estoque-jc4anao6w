@@ -9,6 +9,7 @@ import {
   Wrench,
   CheckSquare,
   LogIn,
+  ImageOff,
   type LucideIcon,
 } from 'lucide-react'
 import { AUDIT_ACTION_LABELS } from '@/lib/audit'
@@ -61,6 +62,12 @@ const ACTION_STYLES: Record<
   },
   login: {
     icon: LogIn,
+    badgeClass:
+      'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    iconClass: 'text-slate-600 dark:text-slate-400',
+  },
+  retencao: {
+    icon: ImageOff,
     badgeClass:
       'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     iconClass: 'text-slate-600 dark:text-slate-400',

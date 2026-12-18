@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useMemo, useEffect } from 'react'
+import React, { createContext, useContext, useState, useMemo, useEffect, useRef } from 'react'
 import {
   AppState,
   Role,
@@ -33,6 +33,15 @@ import {
   mergeCompletedAudits,
   persistCompletedAudits,
 } from '@/lib/completedAudits'
+import {
+  applyImageRetentionPolicy,
+  DEFAULT_IMAGE_RETENTION,
+  ImageRetentionPolicy,
+  loadImageRetentionPolicy,
+  MAX_RETENTION_MONTHS,
+  MIN_RETENTION_MONTHS,
+  persistImageRetentionPolicy,
+} from '@/lib/imageRetention'
 
 export const AppContext = createContext<any>(undefined)
 
@@ -104,6 +113,9 @@ export function AppProvider({
   const [isStoreLoading, setIsStoreLoading] = useState(true)
   const [state, setState] = useState<AppState>(emptyState)
   const [auditCyclePersisted, setAuditCyclePersisted] = useState(() => loadAuditCycleState())
+  const [imageRetention, setImageRetentionState] = useState<ImageRetentionPolicy>(() =>
+    loadImageRetentionPolicy(),
+  )
   const { signOut } = useAuth()
 
   /** Ciclos de auditoria obrigatória por equipe (15 em 15 dias, configurável). */
@@ -465,6 +477,38 @@ export function AppProvider({
   useEffect(() => {
     persistAuditLogs(state.auditLogs.filter((l) => !/^al\d+$/.test(l.id)))
   }, [state.auditLogs])
+
+  /**
+   * Purge de imagens por política de retenção (idempotente): roda na
+   * inicialização da store e sempre que a lista de auditorias concluídas
+   * muda. Auditorias mais antigas que o período configurado perdem as fotos
+   * e a assinatura — o registro permanece. Desativado, não apaga nada.
+   */
+  const purgeAppliedKey = useRef<string>('')
+  useEffect(() => {
+    if (!state.completedAudits.length) {
+      purgeAppliedKey.current = ''
+      return
+    }
+    const key = `${imageRetention.enabled ? 'on' : 'off'}:${imageRetention.retentionMonths}:${state.completedAudits.map((a) => a.id).join(',')}`
+    if (key === purgeAppliedKey.current) return
+    const { audits, purgedIds } = applyImageRetentionPolicy(state.completedAudits, imageRetention)
+    purgeAppliedKey.current = key
+    if (!purgedIds.length) return
+    persistCompletedAudits(audits)
+    setState((p) => ({ ...p, completedAudits: audits }))
+    const policy = imageRetention
+    const logs: AuditLog[] = purgedIds.map((id) => {
+      const audit = audits.find((a) => a.id === id)
+      return buildAuditLog({
+        actionType: 'retencao',
+        description: `Política de retenção de imagens: fotos e assinatura da auditoria de ${audit?.teamName || 'equipe'} (${audit ? new Date(audit.date).toLocaleDateString('pt-BR') : '—'}) removidos após ${policy.retentionMonths} mês(es). O registro permanece consultável.`,
+        teamId: audit?.teamId,
+        user: null,
+      })
+    })
+    appendAuditLogs(logs)
+  }, [state.completedAudits, imageRetention])
 
   /** Registra o login do usuário atual na trilha (uma entrada por sessão). */
   const logLogin = () => {
@@ -1426,6 +1470,26 @@ export function AppProvider({
     })
   }
 
+  /** Ajusta a política de retenção de imagens (apenas Gestor, /configuracoes). */
+  const setImageRetention = (policy: ImageRetentionPolicy) => {
+    const months = Math.min(
+      MAX_RETENTION_MONTHS,
+      Math.max(
+        MIN_RETENTION_MONTHS,
+        Math.floor(policy.retentionMonths) || DEFAULT_IMAGE_RETENTION.retentionMonths,
+      ),
+    )
+    const next: ImageRetentionPolicy = { enabled: !!policy.enabled, retentionMonths: months }
+    setImageRetentionState(next)
+    persistImageRetentionPolicy(next)
+    logAudit({
+      actionType: 'retencao',
+      description: next.enabled
+        ? `Política de retenção de imagens ativada: imagens de auditorias concluídas apagadas após ${next.retentionMonths} mês(es).`
+        : 'Política de retenção de imagens desativada: o histórico completo de fotos será mantido.',
+    })
+  }
+
   const val = useMemo(
     () => ({
       ...state,
@@ -1436,6 +1500,8 @@ export function AppProvider({
       setAuditPeriodDays,
       completeMandatoryAudit,
       auditPeriodDays: auditCyclePersisted.periodDays,
+      imageRetention,
+      setImageRetention,
       addNode,
       addInventoryItem,
       updateInventoryItem,
@@ -1457,7 +1523,7 @@ export function AppProvider({
       logAudit,
       appendAuditLogs,
     }),
-    [state, kpis, isStoreLoading],
+    [state, kpis, isStoreLoading, imageRetention],
   )
   return <AppContext.Provider value={val}>{children}</AppContext.Provider>
 }

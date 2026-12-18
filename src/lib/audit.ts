@@ -9,6 +9,7 @@ export const AUDIT_ACTION_LABELS: Record<AuditActionType, string> = {
   reparo: 'Reparo',
   auditoria: 'Auditoria',
   login: 'Login',
+  retencao: 'Retenção',
 }
 
 /**

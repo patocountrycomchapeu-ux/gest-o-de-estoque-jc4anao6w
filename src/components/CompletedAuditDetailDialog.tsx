@@ -12,8 +12,16 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { useAppStore } from '@/store/AppStore'
 import { CompletedAudit, CompletedAuditItem } from '@/types'
-import { AlertTriangle, Camera, CheckCircle2, FileSignature, HelpCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  FileSignature,
+  HelpCircle,
+  ImageOff,
+} from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { RETENTION_REMOVAL_NOTE } from '@/lib/imageRetention'
 
 const statusMeta: Record<
   CompletedAuditItem['status'],
@@ -35,6 +43,14 @@ const statusMeta: Record<
     badgeClass: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-400 border-transparent',
     rowClass: 'border-red-200 bg-red-50/60 dark:border-red-900/50 dark:bg-red-950/20',
   },
+}
+
+/** Indica se a auditoria tinha imagens que foram removidas pela retenção. */
+const auditHasImages = (audit: CompletedAudit | null) => {
+  if (!audit) return false
+  // Divergente sem foto e sem assinatura: as imagens foram removidas pela
+  // política de retenção (auditorias recém-concluídas com divergência exigem foto).
+  return audit.items?.some((st) => st.status !== 'present') || false
 }
 
 const StatusIcon = ({ status }: { status: CompletedAuditItem['status'] }) =>
@@ -62,6 +78,7 @@ export function CompletedAuditDetailDialog({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
 
   if (!audit) return null
+  const hadImages = auditHasImages(audit)
 
   const itemLabel = (inventoryId: string) => {
     const it = inventory.find((i: any) => i.id === inventoryId)
@@ -121,7 +138,7 @@ export function CompletedAuditDetailDialog({
                     </p>
                   )}
 
-                  {anyPhoto && (
+                  {anyPhoto ? (
                     <div className="space-y-1">
                       <p className="text-xs font-medium flex items-center gap-1.5">
                         <Camera className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
@@ -142,7 +159,12 @@ export function CompletedAuditDetailDialog({
                         />
                       </button>
                     </div>
-                  )}
+                  ) : st.status !== 'present' ? (
+                    <p className="text-xs text-muted-foreground flex items-center gap-1.5 italic">
+                      <ImageOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {RETENTION_REMOVAL_NOTE}
+                    </p>
+                  ) : null}
                 </div>
               )
             })}
@@ -164,7 +186,9 @@ export function CompletedAuditDetailDialog({
           ) : (
             <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
               <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              Assinatura não registrada nesta auditoria.
+              {hadImages
+                ? `${RETENTION_REMOVAL_NOTE}.`
+                : 'Assinatura não registrada nesta auditoria.'}
             </p>
           )}
         </div>

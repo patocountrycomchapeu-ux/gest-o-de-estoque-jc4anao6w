@@ -164,6 +164,7 @@ export type AuditActionType =
   | 'reparo'
   | 'auditoria'
   | 'login'
+  | 'retencao'
 
 export interface AuditLog {
   id: string
