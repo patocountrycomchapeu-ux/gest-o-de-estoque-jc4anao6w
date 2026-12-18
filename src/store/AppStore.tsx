@@ -8,13 +8,50 @@ import {
   AddNodePayload,
   AddInventoryPayload,
   InventoryItem,
+  AuditLog,
 } from '@/types'
 import { apiFetch } from '@/lib/api'
 import { AuthUser as User } from '@/services/AuthService'
 import { toast } from '@/hooks/use-toast'
 import { useAuth } from '@/hooks/use-auth'
+import { initialData } from './mockData'
+import { buildAuditLog } from '@/lib/audit'
 
 export const AppContext = createContext<any>(undefined)
+
+const emptyState: AppState = {
+  users: [],
+  currentUser: null,
+  nodes: [],
+  teams: [],
+  inventory: [],
+  activities: [],
+  history: [],
+  checklists: [],
+  transfers: [],
+  suppliers: [],
+  auditLogs: initialData.auditLogs,
+}
+
+const AUDIT_STORAGE_KEY = 'estoque_pro_audit_logs'
+
+/** Persiste a trilha localmente (sem banco) para sobreviver a recarregamentos. */
+const loadPersistedAuditLogs = (): AuditLog[] => {
+  try {
+    const raw = localStorage.getItem(AUDIT_STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as AuditLog[]) : []
+  } catch {
+    return []
+  }
+}
+
+const persistAuditLogs = (logs: AuditLog[]) => {
+  try {
+    localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(logs.slice(0, 500)))
+  } catch {
+    /* quota cheia: mantém só em memória */
+  }
+}
 
 const sync = async (t: string, d: any) => {
   try {
@@ -27,8 +64,8 @@ const sync = async (t: string, d: any) => {
     console.error('Sync Error:', e)
     if (
       e.message?.includes('409') ||
-      e.message?.toLowerCase().includes('duplicate') ||
-      e.message?.toLowerCase().includes('conflict')
+      e.message?.includes('duplicate') ||
+      e.message?.includes('conflict')
     ) {
       toast({
         title: 'Erro de Validação',
@@ -47,34 +84,26 @@ export function AppProvider({
   authUser: User | null
 }) {
   const [isStoreLoading, setIsStoreLoading] = useState(true)
-  const [state, setState] = useState<AppState>({
-    users: [],
-    currentUser: null,
-    nodes: [],
-    teams: [],
-    inventory: [],
-    activities: [],
-    history: [],
-    checklists: [],
-    transfers: [],
-    suppliers: [],
-  })
+  const [state, setState] = useState<AppState>(emptyState)
   const { signOut } = useAuth()
+
+  // A trilha de auditoria nunca é apagada: carrega o que já foi registrado
+  // (incluindo registros de itens/equipes já inativados) e mescla com os seeds.
+  useEffect(() => {
+    const persisted = loadPersistedAuditLogs()
+    if (persisted.length) {
+      setState((p) => {
+        const known = new Set(p.auditLogs.map((l) => l.id))
+        const merged = [...persisted.filter((l) => !known.has(l.id)), ...p.auditLogs]
+        return { ...p, auditLogs: merged }
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (!authUser) {
-      setState({
-        users: [],
-        currentUser: null,
-        nodes: [],
-        teams: [],
-        inventory: [],
-        activities: [],
-        history: [],
-        checklists: [],
-        transfers: [],
-        suppliers: [],
-      })
+      setState(emptyState)
       setIsStoreLoading(false)
       return
     }
@@ -150,6 +179,9 @@ export function AppProvider({
               }
             }),
         }))
+
+        // Registra o login na trilha de auditoria (uma entrada por sessão).
+        setTimeout(() => logLogin(), 0)
 
         if (curr.theme && curr.theme !== 'system') {
           document.documentElement.classList.remove('light', 'dark')
@@ -317,6 +349,43 @@ export function AppProvider({
     }
   }, [state.inventory])
 
+  /**
+   * Trilha de auditoria: registra uma ação no estado local (nunca apaga
+   * registros anteriores — registros de itens/equipes inativados continuam
+   * visíveis).
+   */
+  const logAudit = (params: {
+    actionType: AuditLog['actionType']
+    description: string
+    inventoryId?: string
+    teamId?: string
+  }) => {
+    const log = buildAuditLog({ ...params, user: state.currentUser })
+    setState((p) => ({ ...p, auditLogs: [log, ...p.auditLogs] }))
+  }
+
+  /** Adiciona um lote de logs já construídos (usado pelos fluxos do setState). */
+  const appendAuditLogs = (logs: AuditLog[]) => {
+    setState((p) => ({ ...p, auditLogs: [...logs, ...p.auditLogs] }))
+  }
+
+  // Persiste a trilha (exceto os registros de exemplo) sempre que ela muda.
+  useEffect(() => {
+    persistAuditLogs(state.auditLogs.filter((l) => !/^al\d+$/.test(l.id)))
+  }, [state.auditLogs])
+
+  /** Registra o login do usuário atual na trilha (uma entrada por sessão). */
+  const logLogin = () => {
+    if (!state.currentUser) return
+    const key = `estoque_pro_audit_login_${state.currentUser.id}`
+    if (sessionStorage.getItem(key)) return
+    sessionStorage.setItem(key, '1')
+    logAudit({
+      actionType: 'login',
+      description: 'Sessão iniciada no sistema.',
+    })
+  }
+
   const logHist = (
     asset_id: string,
     isAsset: boolean,
@@ -364,6 +433,10 @@ export function AppProvider({
     const dbObj: any = { id, descricao: n.name, ativo: true, ...parentIds }
     sync(n.level, dbObj)
     setState((p) => ({ ...p, nodes: [...p.nodes, { ...n, id } as TreeNode] }))
+    logAudit({
+      actionType: 'criacao',
+      description: `Nó "${n.name}" criado na árvore mercadológica.`,
+    })
   }
 
   const addInventoryItem = (info: AddInventoryPayload) => {
@@ -372,6 +445,10 @@ export function AppProvider({
       const isG = !info.hasAssetNumber
       const inv = [...p.inventory]
       const hist = [...p.history]
+      const node = p.nodes.find((nd) => nd.id === info.treeNodeId)
+      const itemName = node?.name || 'Item'
+      const team = p.teams.find((tm) => tm.id === info.teamId)
+      const newLogs: AuditLog[] = []
 
       if (isG) {
         const id = crypto.randomUUID()
@@ -395,6 +472,15 @@ export function AppProvider({
         })
         hist.unshift(
           logHist(id, false, 'allocation', `Alocado lote com ${info.qty} un.`, info.qty) as any,
+        )
+        newLogs.push(
+          buildAuditLog({
+            user: p.currentUser,
+            actionType: 'criacao',
+            description: `Lote "${itemName}" (${info.qty} un.) cadastrado e alocado na equipe ${team?.name || '—'}.`,
+            inventoryId: id,
+            teamId: info.teamId,
+          }),
         )
       } else {
         Array.from({ length: info.qty }).forEach((_, i) => {
@@ -429,9 +515,18 @@ export function AppProvider({
             lastUpdated: now,
           })
           hist.unshift(logHist(id, true, 'allocation', `Alocado`, 1) as any)
+          newLogs.push(
+            buildAuditLog({
+              user: p.currentUser,
+              actionType: 'criacao',
+              description: `Item "${itemName}"${asset ? ` (patrimônio ${asset})` : ''} cadastrado e alocado na equipe ${team?.name || '—'}.`,
+              inventoryId: id,
+              teamId: info.teamId,
+            }),
+          )
         })
       }
-      return { ...p, inventory: inv, history: hist }
+      return { ...p, inventory: inv, history: hist, auditLogs: [...newLogs, ...p.auditLogs] }
     })
     toast({ title: 'Salvo' })
   }
@@ -456,7 +551,9 @@ export function AppProvider({
       }
 
       let nSuppliers = p.suppliers
-      if (it.hasAssetNumber && (updates.condition === 'repair' || it.condition === 'repair')) {
+      const isRepairSend =
+        it.hasAssetNumber && (updates.condition === 'repair' || it.condition === 'repair')
+      if (isRepairSend) {
         sync('reparo', {
           id: crypto.randomUUID(),
           estoque_id: id,
@@ -482,6 +579,18 @@ export function AppProvider({
         }
       }
 
+      const label = it.hasAssetNumber ? `patrimônio ${it.assetNumber || it.id}` : 'lote de material'
+
+      const auditLog = buildAuditLog({
+        user: p.currentUser,
+        actionType: isRepairSend ? 'reparo' : 'edicao',
+        description: isRepairSend
+          ? `Item (${label}) enviado para reparo. ${updates.reason || ''}`.trim()
+          : `Item (${label}) atualizado. ${updates.reason || ''}`.trim(),
+        inventoryId: id,
+        teamId: it.teamId,
+      })
+
       return {
         ...p,
         inventory: nInv,
@@ -495,6 +604,7 @@ export function AppProvider({
           ) as any,
           ...p.history,
         ],
+        auditLogs: [auditLog, ...p.auditLogs],
       }
     })
     toast({ title: 'Atualizado' })
@@ -560,7 +670,18 @@ export function AppProvider({
         ]
       }
 
-      return { ...p, inventory: nInv, history: nHist }
+      const auditLog = buildAuditLog({
+        user: p.currentUser,
+        actionType: 'movimentacao',
+        description:
+          destStatus !== 'removed' && actualRemove > 0
+            ? `Ajuste de lote: ${actualRemove} un. marcadas como ${destStatus}. ${reason}`
+            : `Baixa de ${actualRemove} un. do lote. ${reason}`,
+        inventoryId: id,
+        teamId: it.teamId,
+      })
+
+      return { ...p, inventory: nInv, history: nHist, auditLogs: [auditLog, ...p.auditLogs] }
     })
     toast({ title: 'Ajuste realizado' })
   }
@@ -570,6 +691,13 @@ export function AppProvider({
       const it = p.inventory.find((i) => i.id === id)
       if (!it) return p
       sync(it.hasAssetNumber ? 'estoque' : 'saldo_estoque', { id, ativo: false })
+      const auditLog = buildAuditLog({
+        user: p.currentUser,
+        actionType: 'exclusao',
+        description: `Item inativado (soft delete). Motivo: ${reason}. O histórico do item continua visível.`,
+        inventoryId: id,
+        teamId: it.teamId,
+      })
       return {
         ...p,
         inventory: p.inventory.map((i) =>
@@ -584,6 +712,7 @@ export function AppProvider({
           ) as any,
           ...p.history,
         ],
+        auditLogs: [auditLog, ...p.auditLogs],
       }
     })
     toast({ title: 'Item inativado' })
@@ -595,6 +724,8 @@ export function AppProvider({
       if (!it) return p
       let tId = id
       const nInv = [...p.inventory]
+      const fromTeam = p.teams.find((tm) => tm.id === it.teamId)
+      const toTeam = p.teams.find((tm) => tm.id === toTeamId)
 
       if (qty && it.quantity && qty < it.quantity) {
         nInv.find((i) => i.id === id)!.quantity -= qty
@@ -620,6 +751,14 @@ export function AppProvider({
         descricao: `Transferência iniciada de ${it.teamId} para ${toTeamId} (pendente)`,
       })
 
+      const auditLog = buildAuditLog({
+        user: p.currentUser,
+        actionType: 'transferencia',
+        description: `Transferência iniciada: de ${fromTeam?.name || '—'} para ${toTeam?.name || '—'} (pendente).`,
+        inventoryId: tId,
+        teamId: it.teamId,
+      })
+
       return {
         ...p,
         inventory: nInv,
@@ -639,6 +778,7 @@ export function AppProvider({
           logHist(tId, it.hasAssetNumber, 'transfer', `Transferência iniciada (Pendente)`) as any,
           ...p.history,
         ],
+        auditLogs: [auditLog, ...p.auditLogs],
       }
     })
     toast({ title: 'Transferência iniciada' })
@@ -649,6 +789,7 @@ export function AppProvider({
       sync('movimento_estoque', { id: trId, descricao: 'Transferência em trânsito' })
       const tr = p.transfers.find((x) => x.id === trId)
       let nHist = p.history
+      let nAudit = p.auditLogs
       if (tr) {
         const invIt = p.inventory.find((i) => i.id === tr.inventoryId)
         nHist = [
@@ -660,11 +801,22 @@ export function AppProvider({
           ) as any,
           ...nHist,
         ]
+        nAudit = [
+          buildAuditLog({
+            user: p.currentUser,
+            actionType: 'transferencia',
+            description: 'Transferência enviada: item em trânsito.',
+            inventoryId: tr.inventoryId,
+            teamId: tr.toTeamId,
+          }),
+          ...nAudit,
+        ]
       }
       return {
         ...p,
         transfers: p.transfers.map((t) => (t.id === trId ? { ...t, status: 'in_transit' } : t)),
         history: nHist,
+        auditLogs: nAudit,
       }
     })
     toast({ title: 'Transferência enviada' })
@@ -702,6 +854,17 @@ export function AppProvider({
         }
       }
 
+      const auditLog = buildAuditLog({
+        user: p.currentUser,
+        actionType: 'transferencia',
+        description:
+          action === 'accept'
+            ? 'Transferência concluída: item recebido e aceito pela equipe de destino.'
+            : `Transferência rejeitada. ${notes || ''}`.trim(),
+        inventoryId: tr.inventoryId,
+        teamId: tr.toTeamId,
+      })
+
       return {
         ...p,
         inventory: nInv,
@@ -717,6 +880,7 @@ export function AppProvider({
           ) as any,
           ...p.history,
         ],
+        auditLogs: [auditLog, ...p.auditLogs],
       }
     })
     toast({ title: 'Ação confirmada' })
@@ -728,6 +892,14 @@ export function AppProvider({
     setState((p) => ({
       ...p,
       suppliers: [...p.suppliers, { id, name: s.name, cnpj: s.cnpj, currentBalance: 0 }],
+      auditLogs: [
+        buildAuditLog({
+          user: p.currentUser,
+          actionType: 'criacao',
+          description: `Fornecedor "${s.name}" cadastrado.`,
+        }),
+        ...p.auditLogs,
+      ],
     }))
     toast({ title: 'Fornecedor criado' })
   }
@@ -745,6 +917,14 @@ export function AppProvider({
       return {
         ...p,
         suppliers: p.suppliers.map((x) => (x.id === id ? { ...x, currentBalance: newBal } : x)),
+        auditLogs: [
+          buildAuditLog({
+            user: p.currentUser,
+            actionType: 'edicao',
+            description: `Saldo do fornecedor "${s.name}" ajustado em R$ ${amount.toFixed(2)}.`,
+          }),
+          ...p.auditLogs,
+        ],
       }
     })
     toast({ title: 'Saldo atualizado' })
@@ -772,6 +952,8 @@ export function AppProvider({
     setState((p) => {
       let nInv = [...p.inventory]
       let nHist = [...p.history]
+      const team = p.teams.find((tm) => tm.id === teamId)
+      const newAuditLogs: AuditLog[] = []
 
       Object.entries(items).forEach(([invId, st]) => {
         const invIt = nInv.find((i) => i.id === invId)
@@ -819,6 +1001,16 @@ export function AppProvider({
             ) as any,
             ...nHist,
           ]
+          newAuditLogs.push(
+            buildAuditLog({
+              user: p.currentUser,
+              actionType: 'auditoria',
+              description:
+                `Auditoria: item ${invIt.hasAssetNumber ? `patrimônio ${invIt.assetNumber || invId}` : 'de lote'} marcado como ${st.status === 'damaged' ? 'Danificado' : 'Extraviado'}. ${st.notes || ''}`.trim(),
+              inventoryId: invId,
+              teamId,
+            }),
+          )
         } else if (invIt) {
           nHist = [
             logHist(
@@ -832,10 +1024,20 @@ export function AppProvider({
         }
       })
 
+      newAuditLogs.push(
+        buildAuditLog({
+          user: p.currentUser,
+          actionType: 'auditoria',
+          description: `Auditoria finalizada na equipe ${team?.name || '—'} por ${leaderName}: ${totalChecked} itens verificados, ${discrepancies} divergência(s).`,
+          teamId,
+        }),
+      )
+
       return {
         ...p,
         inventory: nInv,
         history: nHist,
+        auditLogs: [...newAuditLogs, ...p.auditLogs],
         checklists: [
           ...p.checklists,
           { id, teamId, leaderName, date: new Date().toISOString(), discrepancies, totalChecked },
@@ -859,7 +1061,18 @@ export function AppProvider({
   }
 
   const updateUserRole = async (id: string, role: Role) => {
-    setState((p) => ({ ...p, users: p.users.map((u) => (u.id === id ? { ...u, role } : u)) }))
+    setState((p) => ({
+      ...p,
+      users: p.users.map((u) => (u.id === id ? { ...u, role } : u)),
+      auditLogs: [
+        buildAuditLog({
+          user: p.currentUser,
+          actionType: 'edicao',
+          description: `Papel do usuário "${p.users.find((u) => u.id === id)?.name || id}" alterado para ${role}.`,
+        }),
+        ...p.auditLogs,
+      ],
+    }))
     try {
       const { userService } = await import('@/services/UserService')
       await userService.updateUserRole(id, role)
@@ -873,7 +1086,18 @@ export function AppProvider({
     let act = true
     setState((p) => {
       act = !p.users.find((u) => u.id === id)?.active
-      return { ...p, users: p.users.map((u) => (u.id === id ? { ...u, active: act } : u)) }
+      return {
+        ...p,
+        users: p.users.map((u) => (u.id === id ? { ...u, active: act } : u)),
+        auditLogs: [
+          buildAuditLog({
+            user: p.currentUser,
+            actionType: act ? 'edicao' : 'exclusao',
+            description: `Usuário "${p.users.find((u) => u.id === id)?.name || id}" ${act ? 'reativado' : 'desativado'}.`,
+          }),
+          ...p.auditLogs,
+        ],
+      }
     })
     try {
       const { userService } = await import('@/services/UserService')
@@ -1020,18 +1244,7 @@ export function AppProvider({
   }
 
   const logout = async () => {
-    setState({
-      users: [],
-      currentUser: null,
-      nodes: [],
-      teams: [],
-      inventory: [],
-      activities: [],
-      history: [],
-      checklists: [],
-      transfers: [],
-      suppliers: [],
-    })
+    setState(emptyState)
 
     await signOut()
 
@@ -1066,6 +1279,9 @@ export function AppProvider({
       createFullItemAndAllocate,
       updateProfile,
       logout,
+      logLogin,
+      logAudit,
+      appendAuditLogs,
     }),
     [state, kpis, isStoreLoading],
   )

@@ -65,3 +65,7 @@ export const canViewReports = (user: User | null) => {
   if (!user) return false
   return true // All roles can view reports
 }
+
+// Auditoria: todos os papéis autenticados consultam a trilha (leitura);
+// nenhum papel pode editar ou apagar registros — a trilha é imutável.
+export const canViewAudit = (user: User | null) => !!user

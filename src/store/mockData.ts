@@ -1,4 +1,4 @@
-import { AppState, User, RepairSupplier } from '@/types'
+import { AppState, User, RepairSupplier, AuditLog } from '@/types'
 
 const initialUsers: User[] = [
   {
@@ -155,6 +155,78 @@ const initialInventory = [
   },
 ] as const
 
+const initialAuditLogs: AuditLog[] = [
+  {
+    id: 'al1',
+    actionType: 'criacao',
+    userName: 'Administrador Master',
+    userRole: 'Gestor',
+    date: new Date(Date.now() - 86400000 * 7).toISOString(),
+    description: 'Item "Makita Impacto 12V" (PAT-10001) cadastrado e alocado na Equipe Tacha 1.',
+    inventoryId: 'inv1',
+    teamId: 't1',
+  },
+  {
+    id: 'al2',
+    actionType: 'movimentacao',
+    userName: 'Carlos (Líder Tacha 1)',
+    userRole: 'Encarregado',
+    date: new Date(Date.now() - 86400000 * 5).toISOString(),
+    description: 'Lote de sinalização (230 un.) alocado na Equipe Tacha 1.',
+    inventoryId: 'inv5',
+    teamId: 't1',
+  },
+  {
+    id: 'al3',
+    actionType: 'transferencia',
+    userName: 'Ana (Líder Alpha)',
+    userRole: 'Encarregado Gestor',
+    date: new Date(Date.now() - 86400000 * 3).toISOString(),
+    description: 'Transferência da Equipe Alpha para a Equipe Tacha 1 iniciada (pendente).',
+    inventoryId: 'inv3',
+    teamId: 't2',
+  },
+  {
+    id: 'al4',
+    actionType: 'reparo',
+    userName: 'Ana (Líder Alpha)',
+    userRole: 'Encarregado Gestor',
+    date: new Date(Date.now() - 86400000).toISOString(),
+    description:
+      'Item PAT-10004 enviado para reparo na Assistência Técnica Oficial (custo R$ 150,00).',
+    inventoryId: 'inv4',
+    teamId: 't2',
+  },
+  {
+    id: 'al5',
+    actionType: 'edicao',
+    userName: 'Carlos (Líder Tacha 1)',
+    userRole: 'Encarregado',
+    date: new Date(Date.now() - 43200000).toISOString(),
+    description:
+      'Item PAT-10002 atualizado: condição alterada para Danificado. Motivo: ponta gasta pelo uso.',
+    inventoryId: 'inv2',
+    teamId: 't1',
+  },
+  {
+    id: 'al6',
+    actionType: 'auditoria',
+    userName: 'Carlos (Líder Tacha 1)',
+    userRole: 'Encarregado',
+    date: new Date(Date.now() - 7200000).toISOString(),
+    description: 'Auditoria finalizada na Equipe Tacha 1: 12 itens verificados, 1 divergência.',
+    teamId: 't1',
+  },
+  {
+    id: 'al7',
+    actionType: 'login',
+    userName: 'Administrador Master',
+    userRole: 'Gestor',
+    date: new Date(Date.now() - 3600000).toISOString(),
+    description: 'Sessão iniciada no sistema.',
+  },
+]
+
 export const initialData: AppState = {
   users: initialUsers,
   currentUser: null,
@@ -211,4 +283,5 @@ export const initialData: AppState = {
   ],
   checklists: [],
   suppliers: initialSuppliers,
+  auditLogs: initialAuditLogs,
 }

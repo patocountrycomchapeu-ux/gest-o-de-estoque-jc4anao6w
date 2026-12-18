@@ -19,6 +19,7 @@ import {
   Truck,
   Package,
   User,
+  ShieldCheck,
 } from 'lucide-react'
 import {
   canViewTree,
@@ -27,6 +28,7 @@ import {
   canViewSuppliers,
   canViewReports,
   canManageUsers,
+  canViewAudit,
 } from '@/lib/permissions'
 
 export function AppSidebar() {
@@ -99,6 +101,16 @@ export function AppSidebar() {
                 <SidebarMenuButton asChild isActive={location.pathname.startsWith('/fornecedores')}>
                   <Link to="/fornecedores">
                     <Truck /> Fornecedores
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
+
+            {canViewAudit(currentUser) && (
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={location.pathname.startsWith('/auditoria')}>
+                  <Link to="/auditoria">
+                    <ShieldCheck /> Histórico de Auditoria
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

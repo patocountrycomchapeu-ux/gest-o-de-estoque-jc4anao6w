@@ -128,6 +128,27 @@ export interface Transfer {
   completedAt?: string
   completedBy?: string
 }
+export type AuditActionType =
+  | 'criacao'
+  | 'edicao'
+  | 'exclusao'
+  | 'transferencia'
+  | 'movimentacao'
+  | 'reparo'
+  | 'auditoria'
+  | 'login'
+
+export interface AuditLog {
+  id: string
+  actionType: AuditActionType
+  userName: string
+  userRole: string
+  date: string
+  description: string
+  inventoryId?: string
+  teamId?: string
+}
+
 export interface AppState {
   users: User[]
   currentUser: User | null
@@ -139,4 +160,5 @@ export interface AppState {
   checklists: Checklist[]
   transfers: Transfer[]
   suppliers: RepairSupplier[]
+  auditLogs: AuditLog[]
 }

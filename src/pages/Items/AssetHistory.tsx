@@ -1,13 +1,20 @@
-import { useParams, Link, Navigate } from 'react-router-dom'
+import { useMemo, useParams, Link, Navigate } from 'react-router-dom'
 import { useAppStore } from '@/store/AppStore'
 import { LifeCycleTimeline } from '@/components/LifeCycleTimeline'
+import { ItemAuditTimeline } from '@/components/ItemAuditTimeline'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card'
 import { AlertTriangle, ArrowLeft, Wrench, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 export default function AssetHistory() {
   const { id } = useParams()
-  const { inventory, history, getNodePath } = useAppStore()
+  const { inventory, history, getNodePath, auditLogs } = useAppStore()
+
+  // Registros do item específico (inclusive quando já inativado — nada é apagado).
+  const itemAuditLogs = useMemo(
+    () => auditLogs.filter((l: { inventoryId?: string }) => l.inventoryId === id),
+    [auditLogs, id],
+  )
 
   const item = inventory.find((i) => i.id === id)
   const itemHistory = history
@@ -102,6 +109,18 @@ export default function AssetHistory() {
             </CardHeader>
             <CardContent>
               <LifeCycleTimeline events={itemHistory} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Linha do Tempo de Auditoria</CardTitle>
+              <CardDescription>
+                Trilha de auditoria deste patrimônio — usuário, papel, data/hora e ação.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ItemAuditTimeline logs={itemAuditLogs} />
             </CardContent>
           </Card>
         </div>
